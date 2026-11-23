@@ -3,3 +3,8 @@ cookies.txt
 nuclei_full.txt
 __pycache__/
 *.egg-info/
+output/
+cookies.txt
+nuclei_full.txt
+__pycache__/
+*.egg-info/
