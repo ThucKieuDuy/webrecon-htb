@@ -1,0 +1,38 @@
+{
+  "target": "10.129.250.248",
+  "ip": "10.129.250.248",
+  "hostname": null,
+  "ports": [
+    {
+      "port": 22,
+      "protocol": "tcp",
+      "state": "open",
+      "service": "ssh",
+      "product": "OpenSSH",
+      "version": "10.0p2 Debian 7+deb13u4",
+      "extra_info": "protocol 2.0",
+      "cpe": [
+        "cpe:/a:openbsd:openssh:10.0p2",
+        "cpe:/o:linux:linux_kernel"
+      ]
+    },
+    {
+      "port": 80,
+      "protocol": "tcp",
+      "state": "open",
+      "service": "http",
+      "product": "nginx",
+      "version": null,
+      "extra_info": null,
+      "cpe": [
+        "cpe:/a:igor_sysoev:nginx"
+      ]
+    }
+  ],
+  "web_ports": [
+    80
+  ],
+  "web_urls": [
+    "http://10.129.250.248"
+  ]
+}

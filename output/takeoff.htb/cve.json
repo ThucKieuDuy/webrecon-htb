@@ -1,0 +1,103 @@
+{
+  "target": "http://takeoff.htb",
+  "total_components_checked": 2,
+  "total_cves": 5,
+  "components": [
+    {
+      "component": "OpenSSH",
+      "version": "10.0p2 Debian 7+deb13u4",
+      "cpe22": "cpe:/a:openbsd:openssh:10.0p2",
+      "cpe23": "cpe:2.3:a:openbsd:openssh:10.0p2:*:*:*:*:*:*:*",
+      "source": "nmap",
+      "details": "Port 22/tcp (ssh)"
+    },
+    {
+      "component": "nginx",
+      "version": null,
+      "cpe22": "cpe:/a:igor_sysoev:nginx",
+      "cpe23": "cpe:2.3:a:igor_sysoev:nginx:*:*:*:*:*:*:*:*",
+      "source": "nmap",
+      "details": "Port 80/tcp (http)"
+    }
+  ],
+  "items": [
+    {
+      "cve_id": "CVE-2008-3844",
+      "cvss_score": 9.3,
+      "severity": "HIGH",
+      "component": "OpenSSH",
+      "version": "10.0p2 Debian 7+deb13u4",
+      "summary": "Certain Red Hat Enterprise Linux (RHEL) 4 and 5 packages for OpenSSH, as signed in August 2008 using a legitimate Red Hat GPG key, contain an externally introduced modification (Trojan Horse) that allows the package authors to have an unknown impact.  NOTE: since the malicious packages were not distributed from any official Red Hat sources, the scope of this issue is restricted to users who may have obtained these packages through unofficial distribution points.  As of 20080827, no unofficial distributions of this software are known.",
+      "references": [
+        "http://secunia.com/advisories/31575",
+        "http://secunia.com/advisories/32241",
+        "http://securitytracker.com/id?1020730",
+        "http://support.avaya.com/elmodocs2/security/ASA-2008-399.htm",
+        "http://www.redhat.com/security/data/openssh-blacklist.html"
+      ],
+      "source_api": "NVD"
+    },
+    {
+      "cve_id": "CVE-2023-51767",
+      "cvss_score": 7.0,
+      "severity": "HIGH",
+      "component": "OpenSSH",
+      "version": "10.0p2 Debian 7+deb13u4",
+      "summary": "OpenSSH through 10.0, when common types of DRAM are used, might allow row hammer attacks (for authentication bypass) because the integer value of authenticated in mm_answer_authpassword does not resist flips of a single bit. NOTE: this is applicable to a certain threat model of attacker-victim co-location in which the attacker has user privileges. NOTE: this is disputed by the Supplier, who states \"we do not consider it to be the application's responsibility to defend against platform architectural weaknesses.\"",
+      "references": [
+        "https://access.redhat.com/security/cve/CVE-2023-51767",
+        "https://arxiv.org/abs/2309.02545",
+        "https://bugzilla.redhat.com/show_bug.cgi?id=2255850",
+        "https://github.com/openssh/openssh-portable/blob/8241b9c0529228b4b86d88b1a6076fb9f97e4a99/auth-passwd.c#L77",
+        "https://github.com/openssh/openssh-portable/blob/8241b9c0529228b4b86d88b1a6076fb9f97e4a99/monitor.c#L878"
+      ],
+      "source_api": "NVD"
+    },
+    {
+      "cve_id": "CVE-2026-35385",
+      "cvss_score": 7.5,
+      "severity": "HIGH",
+      "component": "OpenSSH",
+      "version": "10.0p2 Debian 7+deb13u4",
+      "summary": "In OpenSSH before 10.3, a file downloaded by scp may be installed setuid or setgid, an outcome contrary to some users' expectations, if the download is performed as root with -O (legacy scp protocol) and without -p (preserve mode).",
+      "references": [
+        "https://marc.info/?l=openssh-unix-dev&m=177513443901484&w=2",
+        "https://www.openssh.org/releasenotes.html#10.3p1",
+        "https://www.openwall.com/lists/oss-security/2026/04/02/3",
+        "https://access.redhat.com/errata/RHSA-2026:12389",
+        "https://access.redhat.com/errata/RHSA-2026:13380"
+      ],
+      "source_api": "NVD"
+    },
+    {
+      "cve_id": "CVE-2026-60002",
+      "cvss_score": 7.7,
+      "severity": "HIGH",
+      "component": "OpenSSH",
+      "version": "10.0p2 Debian 7+deb13u4",
+      "summary": "ssh in OpenSSH before 10.4 can have a use-after-free when a server changes its host key during a key re-exchange. (This outcome occurs only on the client side.)",
+      "references": [
+        "https://marc.info/?l=openssh-unix-dev&m=178333966933090&w=2",
+        "https://www.openssh.org/releasenotes.html#10.4p1",
+        "https://www.openwall.com/lists/oss-security/2026/07/06/5"
+      ],
+      "source_api": "NVD"
+    },
+    {
+      "cve_id": "CVE-2026-123158",
+      "cvss_score": 8.1,
+      "severity": "HIGH",
+      "component": "OpenSSH",
+      "version": "10.0p2 Debian 7+deb13u4",
+      "summary": "sshd in OpenSSH before 10.6p2 on Linux, when musl libc is used without PAM, lacks a workaround for a password authentication bypass (related to misinterpretation of whether a string is intended to be a password hash). For some configurations of accounts, any password between 256 and 1024 characters succeeds. An example of a platform using musl libc without PAM is Alpine Linux.",
+      "references": [
+        "https://github.com/leonjza/sshhole-lab",
+        "https://github.com/openssh/openssh-portable/commit/4353fdc43ef646c43a8dda7025cc1a898caf1482",
+        "https://github.com/predkambrij/sshhole-repro",
+        "https://hachyderm.io/@damienmiller/117563026759098135",
+        "https://marc.info/?l=openssh-unix-dev&m=179388064263131&w=2"
+      ],
+      "source_api": "NVD"
+    }
+  ]
+}

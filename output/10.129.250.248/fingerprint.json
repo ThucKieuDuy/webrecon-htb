@@ -1,0 +1,65 @@
+{
+  "groups": [
+    {
+      "canonical": {
+        "url": "http://10.129.250.248",
+        "input": "http://10.129.250.248",
+        "status_code": 200,
+        "title": "Dashboard - HTB Airways Booking",
+        "webserver": "nginx",
+        "content_length": 18994,
+        "tech": [
+          "Nginx"
+        ],
+        "host": "10.129.250.248",
+        "host_ip": "10.129.250.248",
+        "cname": null,
+        "cdn": null,
+        "cdn_name": null,
+        "location": null,
+        "raw": {
+          "timestamp": "2026-11-21T06:04:42.774060608-05:00",
+          "port": "80",
+          "url": "http://10.129.250.248",
+          "input": "http://10.129.250.248",
+          "title": "Dashboard - HTB Airways Booking",
+          "scheme": "http",
+          "webserver": "nginx",
+          "content_type": "text/html",
+          "method": "GET",
+          "host": "10.129.250.248",
+          "host_ip": "10.129.250.248",
+          "path": "/",
+          "final_url": "http://10.129.250.248/dashboard",
+          "time": "259.418438ms",
+          "chain_status_codes": [
+            303,
+            200
+          ],
+          "a": [
+            "10.129.250.248"
+          ],
+          "tech": [
+            "Nginx"
+          ],
+          "words": 1433,
+          "lines": 16,
+          "status_code": 200,
+          "content_length": 18994,
+          "failed": false,
+          "knowledgebase": {
+            "pHash": 0
+          }
+        }
+      },
+      "duplicate_urls": []
+    }
+  ],
+  "total_scanned": 1,
+  "unique_count": 1,
+  "duplicate_count": 0,
+  "all_technologies": [
+    "Nginx"
+  ],
+  "unresolved_redirects": []
+}

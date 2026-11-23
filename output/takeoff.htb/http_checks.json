@@ -1,0 +1,115 @@
+{
+  "target": "http://takeoff.htb",
+  "security_headers": [
+    {
+      "name": "Content-Security-Policy",
+      "status": "WEAK",
+      "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:",
+      "description": "Restricts resource loading to mitigate XSS and data injection."
+    },
+    {
+      "name": "X-Frame-Options",
+      "status": "PRESENT",
+      "value": "DENY",
+      "description": "Mitigates Clickjacking attacks by controlling frame rendering."
+    },
+    {
+      "name": "X-Content-Type-Options",
+      "status": "PRESENT",
+      "value": "nosniff",
+      "description": "Prevents MIME-type sniffing (should be 'nosniff')."
+    },
+    {
+      "name": "Referrer-Policy",
+      "status": "PRESENT",
+      "value": "strict-origin-when-cross-origin",
+      "description": "Controls referrer information sent in HTTP requests."
+    },
+    {
+      "name": "Permissions-Policy",
+      "status": "MISSING",
+      "value": null,
+      "description": "Controls access to browser features and APIs (camera, geolocation, etc.)."
+    }
+  ],
+  "methods": {
+    "allowed_methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "risky_methods": [],
+    "raw_allow_header": "OPTIONS, GET"
+  },
+  "cors": {
+    "origin_tested": "https://example.com",
+    "allow_origin": null,
+    "allow_credentials": null,
+    "is_risky": false,
+    "details": ""
+  },
+  "interesting_paths": [
+    {
+      "path": "/robots.txt",
+      "status_code": 404,
+      "content_length": 24,
+      "is_present": false,
+      "title_or_snippet": ""
+    },
+    {
+      "path": "/sitemap.xml",
+      "status_code": 404,
+      "content_length": 24,
+      "is_present": false,
+      "title_or_snippet": ""
+    },
+    {
+      "path": "/.well-known/security.txt",
+      "status_code": 404,
+      "content_length": 24,
+      "is_present": false,
+      "title_or_snippet": ""
+    },
+    {
+      "path": "/.git/HEAD",
+      "status_code": 404,
+      "content_length": 24,
+      "is_present": false,
+      "title_or_snippet": ""
+    },
+    {
+      "path": "/.env",
+      "status_code": 404,
+      "content_length": 24,
+      "is_present": false,
+      "title_or_snippet": ""
+    },
+    {
+      "path": "/swagger.json",
+      "status_code": 404,
+      "content_length": 24,
+      "is_present": false,
+      "title_or_snippet": ""
+    },
+    {
+      "path": "/openapi.json",
+      "status_code": 404,
+      "content_length": 24,
+      "is_present": false,
+      "title_or_snippet": ""
+    },
+    {
+      "path": "/api-docs",
+      "status_code": 404,
+      "content_length": 24,
+      "is_present": false,
+      "title_or_snippet": ""
+    },
+    {
+      "path": "/graphql",
+      "status_code": 404,
+      "content_length": 24,
+      "is_present": false,
+      "title_or_snippet": ""
+    }
+  ]
+}

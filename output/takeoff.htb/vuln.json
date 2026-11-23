@@ -1,0 +1,373 @@
+{
+  "target": "http://takeoff.htb",
+  "total_findings": 5,
+  "severity_counts": {
+    "critical": 0,
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "info": 5
+  },
+  "items": [
+    {
+      "template_id": "http-missing-security-headers",
+      "name": "HTTP Missing Security Headers",
+      "severity": "info",
+      "matched_at": "http://takeoff.htb/dashboard",
+      "description": "This template searches for missing HTTP security headers. The impact of these missing headers can vary.\n",
+      "cve_id": null,
+      "cvss_score": null,
+      "curl_command": "curl -X 'GET' -d '' -H 'Accept: */*' -H 'Accept-Language: en' -H 'Cookie: session_token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoyLCJleHAiOjE3OTUzMzkzNDAsImlhdCI6MTc5NTI1Mjk0MCwiaXNzIjoidGFrZW9mZi5odGIifQ.sQTMV7ng8IxV63VffX1n7RJ_WCSzFV5kCCy5ZkO0F9w' -H 'Referer: http://takeoff.htb' -H 'User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/119.0' 'http://takeoff.htb/dashboard'",
+      "extracted_results": [],
+      "tags": [
+        "misconfig",
+        "headers",
+        "generic",
+        "vuln"
+      ],
+      "reference": [],
+      "raw": {
+        "template": "http/misconfiguration/http-missing-security-headers.yaml",
+        "template-url": "https://cloud.projectdiscovery.io/public/http-missing-security-headers",
+        "template-id": "http-missing-security-headers",
+        "template-path": "/home/thuc/nuclei-templates/http/misconfiguration/http-missing-security-headers.yaml",
+        "info": {
+          "name": "HTTP Missing Security Headers",
+          "author": [
+            "socketz",
+            "geeknik",
+            "g4l1t0",
+            "convisoappsec",
+            "kurohost",
+            "dawid-czarnecki",
+            "forgedhallpass",
+            "jub0bs",
+            "userdehghani",
+            "celbahraoui",
+            "safejulian"
+          ],
+          "tags": [
+            "misconfig",
+            "headers",
+            "generic",
+            "vuln"
+          ],
+          "description": "This template searches for missing HTTP security headers. The impact of these missing headers can vary.\n",
+          "severity": "info",
+          "metadata": {
+            "max-request": 1
+          },
+          "classification": {
+            "cve-id": null,
+            "cwe-id": [
+              "cwe-693"
+            ]
+          }
+        },
+        "matcher-name": "strict-transport-security",
+        "type": "http",
+        "host": "takeoff.htb",
+        "port": "80",
+        "scheme": "http",
+        "url": "http://takeoff.htb",
+        "matched-at": "http://takeoff.htb/dashboard",
+        "request": "GET / HTTP/1.1\r\nHost: takeoff.htb\r\nUser-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/119.0\r\nConnection: close\r\nAccept: */*\r\nAccept-Language: en\r\nCookie: session_token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoyLCJleHAiOjE3OTUzMzkzNDAsImlhdCI6MTc5NTI1Mjk0MCwiaXNzIjoidGFrZW9mZi5odGIifQ.sQTMV7ng8IxV63VffX1n7RJ_WCSzFV5kCCy5ZkO0F9w\r\nAccept-Encoding: gzip\r\n\r\n",
+        "response": "HTTP/1.1 200 OK\r\nConnection: close\r\nTransfer-Encoding: chunked\r\nContent-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:\r\nContent-Type: text/html; charset=utf-8\r\nDate: Sat, 21 Nov 2026 11:50:55 GMT\r\nReferrer-Policy: strict-origin-when-cross-origin\r\nServer: nginx\r\nVary: Accept-Encoding\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nX-Powered-By: Echo\r\nX-Xss-Protection: 1; mode=block\r\n\r\n<!doctype html><html lang=\"en\"><head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"><title>Dashboard - HTB Airways Booking</title><link rel=\"stylesheet\" href=\"/static/css/main.css\"><script src=\"/static/js/htmx.min.js\"></script><script src=\"/static/js/airport-picker.js\" defer></script><script src=\"/static/js/seat-picker.js\" defer></script><script src=\"/static/js/profile-tabs.js\" defer></script><script src=\"/static/js/modal.js\" defer></script></head><body hx-boost=\"true\"><div class=\"app-container\"><aside class=\"sidenav\"><div class=\"sidenav-header\"><a href=\"/dashboard\" class=\"brand\"><div class=\"brand-icon\"><img src=\"/static/images/sidenav/logo_resized.png\" alt=\"HTB Airways\" width=\"40\" height=\"32\"></div><span class=\"brand-name\">HTB Airways</span></a></div><nav class=\"sidenav-nav\"><ul class=\"nav-list\"><li class=\"nav-item active\"><a href=\"/dashboard\" class=\"nav-link\" hx-get=\"/partials/dashboard\" hx-target=\"#main-content\" hx-swap=\"innerHTML\" hx-push-url=\"/dashboard\"><span class=\"nav-icon\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"></path> <polyline points=\"9 22 9 12 15 12 15 22\"></polyline></svg></span> <span class=\"nav-text\">Dashboard</span></a></li><li class=\"nav-item\"><a href=\"/search\" class=\"nav-link\" hx-get=\"/partials/search\" hx-target=\"#main-content\" hx-swap=\"innerHTML\" hx-push-url=\"/search\"><span class=\"nav-icon\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle> <line x1=\"2\" y1=\"12\" x2=\"22\" y2=\"12\"></line> <path d=\"M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z\"></path></svg></span> <span class=\"nav-text\">Search</span></a></li><li class=\"nav-item\"><a href=\"/trips\" class=\"nav-link\" hx-get=\"/partials/trips\" hx-target=\"#main-content\" hx-swap=\"innerHTML\" hx-push-url=\"/trips\"><span class=\"nav-icon\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z\"></path> <polyline points=\"14 2 14 8 20 8\"></polyline> <line x1=\"16\" y1=\"13\" x2=\"8\" y2=\"13\"></line> <line x1=\"16\" y1=\"17\" x2=\"8\" y2=\"17\"></line></svg></span> <span class=\"nav-text\">Trips</span></a></li><li class=\"nav-item\"><a href=\"/check-in\" class=\"nav-link\" hx-get=\"/partials/check-in\" hx-target=\"#main-content\" hx-swap=\"innerHTML\" hx-push-url=\"/check-in\"><span class=\"nav-icon\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 11l3 3L22 4\"></path> <path d=\"M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11\"></path></svg></span> <span class=\"nav-text\">Check In</span></a></li><li class=\"nav-item\"><a href=\"/boards\" class=\"nav-link\" hx-get=\"/partials/boards\" hx-target=\"#main-content\" hx-swap=\"innerHTML\" hx-push-url=\"/boards\"><span class=\"nav-icon\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><line x1=\"18\" y1=\"20\" x2=\"18\" y2=\"10\"></line> <line x1=\"12\" y1=\"20\" x2=\"12\" y2=\"4\"></line> <line x1=\"6\" y1=\"20\" x2=\"6\" y2=\"14\"></line></svg></span> <span class=\"nav-text\">Flight Board</span></a></li><li class=\"nav-title\">Account Pages</li><li class=\"nav-item\"><a href=\"/profile\" class=\"nav-link\" hx-get=\"/partials/profile\" hx-target=\"#main-content\" hx-swap=\"innerHTML\" hx-push-url=\"/profile\"><span class=\"nav-icon\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2\"></path> <circle cx=\"12\" cy=\"7\" r=\"4\"></circle></svg></span> <span class=\"nav-text\">Profile</span></a></li><li class=\"nav-item\"><a href=\"/payment-cards\" class=\"nav-link\" hx-get=\"/partials/payment-cards\" hx-target=\"#main-content\" hx-swap=\"innerHTML\" hx-push-url=\"/payment-cards\"><span class=\"nav-icon\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"1\" y=\"4\" width=\"22\" height=\"16\" rx=\"2\" ry=\"2\"></rect> <line x1=\"1\" y1=\"10\" x2=\"23\" y2=\"10\"></line></svg></span> <span class=\"nav-text\">Payment Cards</span></a></li><li class=\"nav-item\"><a href=\"#\" class=\"nav-link\" data-modal-open=\"help-modal\"><span class=\"nav-icon\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle> <path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\"></path> <line x1=\"12\" y1=\"17\" x2=\"12.01\" y2=\"17\"></line></svg></span> <span class=\"nav-text\">Help</span></a></li><li class=\"nav-item\"><a href=\"/logout\" class=\"nav-link\"><span class=\"nav-icon\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"></path> <polyline points=\"16 17 21 12 16 7\"></polyline> <line x1=\"21\" y1=\"12\" x2=\"9\" y2=\"12\"></line></svg></span> <span class=\"nav-text\">Log Out</span></a></li></ul></nav></aside><main class=\"main-content\" id=\"main-content\"><nav class=\"navbar\"><div class=\"navbar-left\"><div class=\"breadcrumb\"><a href=\"/dashboard\" class=\"breadcrumb-link\">Pages</a> <span class=\"breadcrumb-separator\">/</span> <span class=\"breadcrumb-current\">Dashboard</span></div><h2 class=\"page-title\">Dashboard</h2></div><div class=\"navbar-right\"><a href=\"/notifications\" class=\"navbar-bell\" aria-label=\"Notifications\" hx-get=\"/partials/notifications/badge\" hx-trigger=\"load, every 30s\" hx-target=\"this\" hx-swap=\"innerHTML\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9\"></path> <path d=\"M13.73 21a2 2 0 0 1-3.46 0\"></path></svg></a> <a href=\"/logout\" class=\"nav-action\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"></path> <polyline points=\"16 17 21 12 16 7\"></polyline> <line x1=\"21\" y1=\"12\" x2=\"9\" y2=\"12\"></line></svg> <span></span></a></div></nav><div class=\"page-content\"><div class=\"grid grid-4\"><div class=\"stat-card\"><div class=\"stat-content\"><div class=\"stat-info\"><p class=\"stat-title\">Upcoming trips</p><h4 class=\"stat-count\">1</h4></div><div class=\"stat-icon-wrapper\"><span class=\"stat-icon\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"white\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"18\" rx=\"2\" ry=\"2\"></rect> <line x1=\"16\" y1=\"2\" x2=\"16\" y2=\"6\"></line> <line x1=\"8\" y1=\"2\" x2=\"8\" y2=\"6\"></line> <line x1=\"3\" y1=\"10\" x2=\"21\" y2=\"10\"></line></svg></span></div></div><div class=\"stat-footer\"><span class=\"stat-percentage success\">next flights ahead</span></div></div><div class=\"stat-card\"><div class=\"stat-content\"><div class=\"stat-info\"><p class=\"stat-title\">Total trips</p><h4 class=\"stat-count\">2</h4></div><div class=\"stat-icon-wrapper\"><span class=\"stat-icon\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"white\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z\"></path> <polyline points=\"14 2 14 8 20 8\"></polyline> <line x1=\"16\" y1=\"13\" x2=\"8\" y2=\"13\"></line> <line x1=\"16\" y1=\"17\" x2=\"8\" y2=\"17\"></line></svg></span></div></div><div class=\"stat-footer\"><span class=\"stat-percentage success\">bookings on file</span></div></div><div class=\"stat-card\"><div class=\"stat-content\"><div class=\"stat-info\"><p class=\"stat-title\">Total spent</p><h4 class=\"stat-count\">$299.00</h4></div><div class=\"stat-icon-wrapper\"><span class=\"stat-icon\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"white\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><line x1=\"12\" y1=\"1\" x2=\"12\" y2=\"23\"></line> <path d=\"M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6\"></path></svg></span></div></div><div class=\"stat-footer\"><span class=\"stat-percentage success\">across all flights</span></div></div><div class=\"stat-card\"><div class=\"stat-content\"><div class=\"stat-info\"><p class=\"stat-title\">Payment cards</p><h4 class=\"stat-count\">1</h4></div><div class=\"stat-icon-wrapper\"><span class=\"stat-icon\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"white\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"1\" y=\"4\" width=\"22\" height=\"16\" rx=\"2\" ry=\"2\"></rect> <line x1=\"1\" y1=\"10\" x2=\"23\" y2=\"10\"></line></svg></span></div></div><div class=\"stat-footer\"><span class=\"stat-percentage success\">saved for checkout</span></div></div></div><div class=\"grid grid-welcome\"><div class=\"welcome-card\"><div class=\"welcome-content\"><p class=\"welcome-subtitle\">Welcome back,</p><h3 class=\"welcome-title\"></h3><div class=\"loyalty-pill\"><span class=\"loyalty-tier tier-bronze\">Bronze</span> <span class=\"loyalty-points\">299 pts</span></div><p class=\"welcome-text\">Ready for the next flight?<br>Search routes and pick your seat.</p><a href=\"/search\" class=\"welcome-link\">Find a flight <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><line x1=\"5\" y1=\"12\" x2=\"19\" y2=\"12\"></line> <polyline points=\"12 5 19 12 12 19\"></polyline></svg></a></div></div><div class=\"spending-limit-card\"><p class=\"card-label\">Quick Search</p><form action=\"/search/results\" method=\"get\" class=\"quick-search-form\" hx-boost=\"false\"><select name=\"origin\" required class=\"quick-search-input\"><option value=\"\" disabled selected>From</option> <option value=\"ATR\">ATR &middot; Atrium Bay</option><option value=\"CRN\">CRN &middot; Coronado Junction</option><option value=\"GLD\">GLD &middot; Glendale Heights</option><option value=\"GLW\">GLW &middot; Goldwater</option><option value=\"HTB\">HTB &middot; HTB International</option><option value=\"MRS\">MRS &middot; Morrowstone</option><option value=\"NHV\">NHV &middot; North Haven</option><option value=\"PCH\">PCH &middot; Pinecrest Harbor</option><option value=\"STM\">STM &middot; Stoneford Mills</option><option value=\"VLR\">VLR &middot; Valor Ridge</option></select> <select name=\"destination\" required class=\"quick-search-input\"><option value=\"\" disabled selected>To</option> <option value=\"ATR\">ATR &middot; Atrium Bay</option><option value=\"CRN\">CRN &middot; Coronado Junction</option><option value=\"GLD\">GLD &middot; Glendale Heights</option><option value=\"GLW\">GLW &middot; Goldwater</option><option value=\"HTB\">HTB &middot; HTB International</option><option value=\"MRS\">MRS &middot; Morrowstone</option><option value=\"NHV\">NHV &middot; North Haven</option><option value=\"PCH\">PCH &middot; Pinecrest Harbor</option><option value=\"STM\">STM &middot; Stoneford Mills</option><option value=\"VLR\">VLR &middot; Valor Ridge</option></select> <input name=\"date\" type=\"date\" required class=\"quick-search-input\" min=\"2026-11-21\" max=\"2027-01-20\"> <button type=\"submit\" class=\"btn-primary quick-search-btn\">Search flights</button></form></div><div class=\"card-limit-card\"><p class=\"card-label\">Fare Classes</p><h3 class=\"card-value\">3 Tiers</h3><p class=\"stat-label\">Pick the comfort you want</p><div class=\"spending-breakdown\" style=\"margin-top: 20px;\"><div class=\"breakdown-item\"><span class=\"breakdown-dot shopping\"></span> <span class=\"breakdown-label\">Coach</span> <span class=\"breakdown-value\">from $49</span></div><div class=\"breakdown-item\"><span class=\"breakdown-dot subscriptions\"></span> <span class=\"breakdown-label\">Select</span> <span class=\"breakdown-value\">from $98</span></div><div class=\"breakdown-item\"><span class=\"breakdown-dot other\"></span> <span class=\"breakdown-label\">First</span> <span class=\"breakdown-value\">from $171</span></div></div></div></div><div class=\"grid grid-projects\"><div class=\"transactions-card\"><div class=\"wallet-header\"><h3 class=\"dash-section-title\">Upcoming Trips</h3><a href=\"/trips?filter=upcoming\" class=\"card-link\">View all</a></div><ul class=\"dash-trip-list\"><li class=\"dash-trip-item dash-trip-item--bg\"><img class=\"dash-trip-bg-img\" src=\"/static/images/destinations/goldwater-plains.jpg\" alt=\"\" loading=\"lazy\"> <a href=\"/trips/VFGPB2\" class=\"dash-trip-link\"><div class=\"dash-trip-route\"><div class=\"dash-trip-from-to\">ATR → GLW</div><div class=\"dash-trip-meta\">HTB-303 · Atrium Coastliner · Tue Dec 29, 00:00</div><div class=\"dash-trip-countdown\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><polyline points=\"12 6 12 12 16 14\"></polyline></svg> <span>Departs in 37d 12h · Gate B2</span></div></div><div class=\"dash-trip-side\"><div class=\"dash-trip-pnr\">VFGPB2</div><div class=\"dash-trip-total\">$299.00</div></div></a></li></ul></div><div class=\"quick-actions-card\"><div class=\"wallet-header\"><h3 class=\"dash-section-title\">Recent Trips</h3><a href=\"/trips?filter=past\" class=\"card-link\">View all</a></div><ul class=\"dash-trip-list\"><li class=\"dash-trip-item\"><a href=\"/trips/BWVZ5F\" class=\"dash-trip-link\"><div class=\"dash-trip-recent-left\"><span class=\"status-badge status-pending\">Pending Payment</span><div><div class=\"dash-trip-from-to-sm\">ATR → GLW</div><div class=\"dash-trip-pnr-sm\">BWVZ5F</div></div></div><div class=\"dash-trip-recent-right\">Dec 29</div></a></li><li class=\"dash-trip-item\"><a href=\"/trips/VFGPB2\" class=\"dash-trip-link\"><div class=\"dash-trip-recent-left\"><span class=\"status-badge status-confirmed\">confirmed</span><div><div class=\"dash-trip-from-to-sm\">ATR → GLW</div><div class=\"dash-trip-pnr-sm\">VFGPB2</div></div></div><div class=\"dash-trip-recent-right\">Dec 29</div></a></li></ul></div></div></div><footer class=\"footer\"><!-- Trust bar --><div class=\"footer-trust\"><div class=\"footer-trust-stat\"><span class=\"footer-trust-num\">2M+</span> <span class=\"footer-trust-lbl\">Passengers booked</span></div><div class=\"footer-trust-stat\"><span class=\"footer-trust-num\">98%</span> <span class=\"footer-trust-lbl\">On-time flights</span></div><div class=\"footer-trust-stat\"><span class=\"footer-trust-num\">36</span> <span class=\"footer-trust-lbl\">Active routes</span></div><div class=\"footer-trust-stat\"><span class=\"footer-trust-num\">24/7</span> <span class=\"footer-trust-lbl\">Passenger support</span></div></div><!-- Middle row: about, social, newsletter --><div class=\"footer-mid\"><div class=\"footer-col\"><h5>HTB Airways Booking</h5><p class=\"footer-about\">Connecting ten cities across the country. Book a seat. See the world.</p><div class=\"footer-social\"><a class=\"footer-social-link\" href=\"#\" aria-label=\"Twitter\" title=\"Twitter\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M22 5.8c-.7.3-1.5.5-2.4.6.9-.5 1.5-1.3 1.8-2.3-.8.5-1.7.8-2.6 1-1.5-1.6-4-1.7-5.6-.2-1 1-1.5 2.5-1.2 3.9-3.3-.2-6.4-1.7-8.5-4.3-1 1.8-.5 4.2 1.3 5.4-.7 0-1.3-.2-1.9-.5 0 2 1.4 3.8 3.4 4.2-.7.2-1.3.2-2 .1.5 1.7 2.1 2.9 4 2.9-1.7 1.3-3.9 1.9-6 1.7 2 1.3 4.3 2 6.7 2 8 0 12.5-6.8 12.2-12.9.9-.6 1.6-1.4 2.2-2.3z\"></path></svg></a> <a class=\"footer-social-link\" href=\"#\" aria-label=\"Instagram\" title=\"Instagram\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"2\" y=\"2\" width=\"20\" height=\"20\" rx=\"5\"></rect><path d=\"M16 11.4a4 4 0 1 1-7.9.6 4 4 0 0 1 7.9-.6z\"></path><line x1=\"17.5\" y1=\"6.5\" x2=\"17.5\" y2=\"6.5\"></line></svg></a> <a class=\"footer-social-link\" href=\"#\" aria-label=\"GitHub\" title=\"GitHub\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.6-4-1.6-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3\"></path></svg></a></div></div><div class=\"footer-col\"><h5>Company</h5><ul class=\"footer-links\"><li><a href=\"#\">About</a></li><li><a href=\"#\">Careers</a></li><li><a href=\"#\">Press</a></li><li><a href=\"#\">Sustainability</a></li></ul></div><div class=\"footer-col\"><h5>Support</h5><ul class=\"footer-links\"><li><a href=\"#\" data-modal-open=\"help-modal\">Help Center</a></li><li><a href=\"#\">Contact</a></li><li><a href=\"#\">Accessibility</a></li><li><a href=\"#\">Status</a></li></ul></div><div class=\"footer-col footer-newsletter-col\"><h5>Get deals in your inbox</h5><p class=\"footer-newsletter-sub\">Monthly fare alerts and route launches. No spam.</p><form class=\"footer-newsletter-form\" hx-post=\"/newsletter/subscribe\" hx-target=\"this\" hx-swap=\"outerHTML\"><input type=\"email\" name=\"email\" required placeholder=\"you@example.com\" class=\"footer-newsletter-input\"> <button type=\"submit\" class=\"btn-primary btn-sm footer-newsletter-btn\">Subscribe</button></form></div></div><!-- Bottom row --><div class=\"footer-bottom\"><span>© 2026 HTB Airways Booking · HackTheBox</span><div class=\"footer-legal-links\"><a href=\"#\">Terms</a> <a href=\"#\">Privacy</a> <a href=\"#\">Cookies</a></div></div></footer></main></div><div class=\"modal-overlay modal-hidden\" id=\"help-modal\"><div class=\"modal-content\" style=\"max-width: 640px;\"><div class=\"modal-header\"><h3>Help Center</h3><button class=\"modal-close\" type=\"button\" data-modal-close=\"help-modal\" aria-label=\"Close\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><line x1=\"18\" y1=\"6\" x2=\"6\" y2=\"18\"></line><line x1=\"6\" y1=\"6\" x2=\"18\" y2=\"18\"></line></svg></button></div><div class=\"help-faq\"><details class=\"help-faq-item\"><summary>How do I cancel a trip?</summary><p>Open the trip from /trips, click Manage, then Request Refund. Confirmed bookings refund in full; trips already departed cannot be cancelled.</p></details><details class=\"help-faq-item\"><summary>When will my refund arrive?</summary><p>Refunds post to your original payment method within 3-5 business days. You&#39;ll get a notification the moment we process it.</p></details><details class=\"help-faq-item\"><summary>Can I change my seat?</summary><p>Seat changes inside the same class are free up to 1 hour before departure. Go to Manage → Change Seat. Upgrades to a higher tier cost the fare difference.</p></details><details class=\"help-faq-item\"><summary>What do I bring to the gate?</summary><p>Your QR boarding pass (downloadable as PDF) and a photo ID matching the passenger name. Arrive 2 hours before departure.</p></details><details class=\"help-faq-item\"><summary>How does the loyalty program work?</summary><p>You earn 1 point per dollar spent. Tiers: Bronze (0), Silver (500), Gold (2,000), Platinum (10,000). Refunds deduct the points that booking earned.</p></details><details class=\"help-faq-item\"><summary>Are pets allowed?</summary><p>Small pets in a carrier fly free in Coach and Select. First Class is a quiet cabin — no pets other than service animals.</p></details><details class=\"help-faq-item\"><summary>What if my flight is delayed?</summary><p>You&#39;ll get a notification. Delays over 90 minutes qualify for a full refund even after departure. Check /airports/&amp;lt;code&amp;gt; for live boards.</p></details></div><div class=\"help-foot\">Can't find what you need? <a href=\"#\">Contact support</a>.</div></div></div><script>\n\t\t\t\t// Update sidenav active state after HTMX navigation\n\t\t\t\tdocument.body.addEventListener('htmx:afterSettle', function(event) {\n\t\t\t\t\tconst currentPath = window.location.pathname;\n\t\t\t\t\tdocument.querySelectorAll('.nav-item').forEach(item => {\n\t\t\t\t\t\titem.classList.remove('active');\n\t\t\t\t\t\tconst link = item.querySelector('.nav-link');\n\t\t\t\t\t\tif (link) {\n\t\t\t\t\t\t\tconst href = link.getAttribute('hx-push-url') || link.getAttribute('href');\n\t\t\t\t\t\t\tif (href === currentPath) {\n\t\t\t\t\t\t\t\titem.classList.add('active');\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t}\n\t\t\t\t\t});\n\t\t\t\t});\n\t\t\t</script></body></html>",
+        "ip": "10.129.72.30",
+        "timestamp": "2026-11-21T12:44:33.665317389-05:00",
+        "curl-command": "curl -X 'GET' -d '' -H 'Accept: */*' -H 'Accept-Language: en' -H 'Cookie: session_token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoyLCJleHAiOjE3OTUzMzkzNDAsImlhdCI6MTc5NTI1Mjk0MCwiaXNzIjoidGFrZW9mZi5odGIifQ.sQTMV7ng8IxV63VffX1n7RJ_WCSzFV5kCCy5ZkO0F9w' -H 'Referer: http://takeoff.htb' -H 'User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/119.0' 'http://takeoff.htb/dashboard'",
+        "matcher-status": true
+      }
+    },
+    {
+      "template_id": "http-missing-security-headers",
+      "name": "HTTP Missing Security Headers",
+      "severity": "info",
+      "matched_at": "http://takeoff.htb",
+      "description": "This template searches for missing HTTP security headers. The impact of these missing headers can vary.\n",
+      "cve_id": null,
+      "cvss_score": null,
+      "curl_command": "curl -X 'GET' -d '' -H 'Accept: */*' -H 'Accept-Language: en' -H 'Cookie: session_token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoyLCJleHAiOjE3OTUzMzkzNDAsImlhdCI6MTc5NTI1Mjk0MCwiaXNzIjoidGFrZW9mZi5odGIifQ.sQTMV7ng8IxV63VffX1n7RJ_WCSzFV5kCCy5ZkO0F9w' -H 'Referer: http://takeoff.htb' -H 'User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/119.0' 'http://takeoff.htb/dashboard'",
+      "extracted_results": [],
+      "tags": [
+        "misconfig",
+        "headers",
+        "generic",
+        "vuln"
+      ],
+      "reference": [],
+      "raw": {
+        "template": "http/misconfiguration/http-missing-security-headers.yaml",
+        "template-url": "https://cloud.projectdiscovery.io/public/http-missing-security-headers",
+        "template-id": "http-missing-security-headers",
+        "template-path": "/home/thuc/nuclei-templates/http/misconfiguration/http-missing-security-headers.yaml",
+        "info": {
+          "name": "HTTP Missing Security Headers",
+          "author": [
+            "socketz",
+            "geeknik",
+            "g4l1t0",
+            "convisoappsec",
+            "kurohost",
+            "dawid-czarnecki",
+            "forgedhallpass",
+            "jub0bs",
+            "userdehghani",
+            "celbahraoui",
+            "safejulian"
+          ],
+          "tags": [
+            "misconfig",
+            "headers",
+            "generic",
+            "vuln"
+          ],
+          "description": "This template searches for missing HTTP security headers. The impact of these missing headers can vary.\n",
+          "severity": "info",
+          "metadata": {
+            "max-request": 1
+          },
+          "classification": {
+            "cve-id": null,
+            "cwe-id": [
+              "cwe-693"
+            ]
+          }
+        },
+        "matcher-name": "cross-origin-opener-policy",
+        "type": "http",
+        "host": "takeoff.htb",
+        "port": "80",
+        "scheme": "http",
+        "url": "http://takeoff.htb",
+        "matched-at": "http://takeoff.htb",
+        "request": "GET / HTTP/1.1\r\nHost: takeoff.htb\r\nUser-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/119.0\r\nConnection: close\r\nAccept: */*\r\nAccept-Language: en\r\nCookie: session_token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoyLCJleHAiOjE3OTUzMzkzNDAsImlhdCI6MTc5NTI1Mjk0MCwiaXNzIjoidGFrZW9mZi5odGIifQ.sQTMV7ng8IxV63VffX1n7RJ_WCSzFV5kCCy5ZkO0F9w\r\nAccept-Encoding: gzip\r\n\r\n",
+        "response": "HTTP/1.1 303 See Other\r\nConnection: close\r\nContent-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:\r\nDate: Sat, 21 Nov 2026 11:50:54 GMT\r\nLocation: /dashboard\r\nReferrer-Policy: strict-origin-when-cross-origin\r\nServer: nginx\r\nVary: Accept-Encoding\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nX-Powered-By: Echo\r\nX-Xss-Protection: 1; mode=block\r\nContent-Length: 0\r\n\r\n",
+        "ip": "10.129.72.30",
+        "timestamp": "2026-11-21T12:44:33.666934689-05:00",
+        "curl-command": "curl -X 'GET' -d '' -H 'Accept: */*' -H 'Accept-Language: en' -H 'Cookie: session_token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoyLCJleHAiOjE3OTUzMzkzNDAsImlhdCI6MTc5NTI1Mjk0MCwiaXNzIjoidGFrZW9mZi5odGIifQ.sQTMV7ng8IxV63VffX1n7RJ_WCSzFV5kCCy5ZkO0F9w' -H 'Referer: http://takeoff.htb' -H 'User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/119.0' 'http://takeoff.htb/dashboard'",
+        "matcher-status": true
+      }
+    },
+    {
+      "template_id": "ssh-sha1-hmac-algo",
+      "name": "SSH SHA-1 HMAC Algorithms Enabled",
+      "severity": "info",
+      "matched_at": "takeoff.htb:22",
+      "description": "The SSH server at the remote end is set up to allow the use of SHA-1 HMAC algorithms.\n",
+      "cve_id": null,
+      "cvss_score": null,
+      "curl_command": null,
+      "extracted_results": [],
+      "tags": [
+        "enum",
+        "js",
+        "ssh",
+        "misconfig",
+        "network",
+        "discovery"
+      ],
+      "reference": [
+        "https://forums.ivanti.com/s/article/How-to-disable-SSH-SHA-1-HMAC-algorithms?language=en_US"
+      ],
+      "raw": {
+        "template": "javascript/enumeration/ssh/ssh-sha1-hmac-algo.yaml",
+        "template-url": "https://cloud.projectdiscovery.io/public/ssh-sha1-hmac-algo",
+        "template-id": "ssh-sha1-hmac-algo",
+        "template-path": "/home/thuc/nuclei-templates/javascript/enumeration/ssh/ssh-sha1-hmac-algo.yaml",
+        "info": {
+          "name": "SSH SHA-1 HMAC Algorithms Enabled",
+          "author": [
+            "pussycat0x"
+          ],
+          "tags": [
+            "enum",
+            "js",
+            "ssh",
+            "misconfig",
+            "network",
+            "discovery"
+          ],
+          "description": "The SSH server at the remote end is set up to allow the use of SHA-1 HMAC algorithms.\n",
+          "reference": [
+            "https://forums.ivanti.com/s/article/How-to-disable-SSH-SHA-1-HMAC-algorithms?language=en_US"
+          ],
+          "severity": "info",
+          "metadata": {
+            "verified": true,
+            "max-request": 2,
+            "shodan-query": "product:\"OpenSSH\""
+          }
+        },
+        "type": "javascript",
+        "host": "takeoff.htb",
+        "port": "22",
+        "url": "takeoff.htb:22",
+        "matched-at": "takeoff.htb:22",
+        "request": "let m = require(\"nuclei/ssh\");\nlet c = m.SSHClient();\nlet response = c.ConnectSSHInfoMode(Host, Port);\nExport(response);",
+        "response": "{\n  \"Banner\": \"\",\n  \"ServerID\": {\n    \"Raw\": \"SSH-2.0-OpenSSH_10.0p2 Debian-7+deb13u4\",\n    \"ProtoVersion\": \"2.0\",\n    \"SoftwareVersion\": \"OpenSSH_10.0p2\",\n    \"Comment\": \"Debian-7+deb13u4\"\n  },\n  \"ClientID\": null,\n  \"ServerKex\": {\"cookie\":\"ZgfkMK0f/sWH5NcR4azfVQ==\",\"kex_algorithms\":[\"mlkem768x25519-sha256\",\"sntrup761x25519-sha512\",\"sntrup761x25519-sha512@openssh.com\",\"curve25519-sha256\",\"curve25519-sha256@libssh.org\",\"ecdh-sha2-nistp256\",\"ecdh-sha2-nistp384\",\"ecdh-sha2-nistp521\",\"ext-info-s\",\"kex-strict-s-v00@openssh.com\"],\"host_key_algorithms\":[\"rsa-sha2-512\",\"rsa-sha2-256\",\"ecdsa-sha2-nistp256\",\"ssh-ed25519\"],\"client_to_server_ciphers\":[\"chacha20-poly1305@openssh.com\",\"aes128-gcm@openssh.com\",\"aes256-gcm@openssh.com\",\"aes128-ctr\",\"aes192-ctr\",\"aes256-ctr\"],\"server_to_client_ciphers\":[\"chacha20-poly1305@openssh.com\",\"aes128-gcm@openssh.com\",\"aes256-gcm@openssh.com\",\"aes128-ctr\",\"aes192-ctr\",\"aes256-ctr\"],\"client_to_server_macs\":[\"umac-64-etm@openssh.com\",\"umac-128-etm@openssh.com\",\"hmac-sha2-256-etm@openssh.com\",\"hmac-sha2-512-etm@openssh.com\",\"hmac-sha1-etm@openssh.com\",\"umac-64@openssh.com\",\"umac-128@openssh.com\",\"hmac-sha2-256\",\"hmac-sha2-512\",\"hmac-sha1\"],\"server_to_client_macs\":[\"umac-64-etm@openssh.com\",\"umac-128-etm@openssh.com\",\"hmac-sha2-256-etm@openssh.com\",\"hmac-sha2-512-etm@openssh.com\",\"hmac-sha1-etm@openssh.com\",\"umac-64@openssh.com\",\"umac-128@openssh.com\",\"hmac-sha2-256\",\"hmac-sha2-512\",\"hmac-sha1\"],\"client_to_server_compression\":[\"none\",\"zlib@openssh.com\"],\"server_to_client_compression\":[\"none\",\"zlib@openssh.com\"],\"first_kex_follows\":false,\"reserved\":0,\"serverHaSSH\":\"671c5858369db8e0a60108d866bbf8ec\"},\n  \"ClientKex\": null,\n  \"AlgorithmSelection\": {\"dh_kex_algorithm\":\"curve25519-sha256@libssh.org\",\"host_key_algorithm\":\"ecdsa-sha2-nistp256\",\"client_to_server_alg_group\":{\"cipher\":\"aes128-ctr\",\"mac\":\"hmac-sha2-256\",\"compression\":\"none\"},\"server_to_client_alg_group\":{\"cipher\":\"aes128-ctr\",\"mac\":\"hmac-sha2-256\",\"compression\":\"none\"}},\n  \"DHKeyExchange\": {\"curve25519_sha256_params\":{\"server_public\":\"892P4rP8nomJN3/SnVoX2ko0QfriHsZWZBAT8YnG62w=\"},\"server_signature\":{\"parsed\":{\"algorithm\":\"ecdsa-sha2-nistp256\",\"value\":\"AAAAIFKTe4n0JRJTDQf8Pt4LYBqYgKFlCd8EzUt/C2udH0e9AAAAIQCYqTGHCZl3VoUwdmb3I4lzBBXzpw2j1EoCABDAYGceWg==\"},\"raw\":\"AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAABJAAAAIFKTe4n0JRJTDQf8Pt4LYBqYgKFlCd8EzUt/C2udH0e9AAAAIQCYqTGHCZl3VoUwdmb3I4lzBBXzpw2j1EoCABDAYGceWg==\",\"h\":\"fFzKuUIPnGK3rAlpp6cmOvyCtsVJE1yqUItlGPX2tOM=\"},\"server_host_key\":{\"ecdsa_public_key\":{\"b\":\"WsY12Ko6k+ez671VdpiGvGUdBrDMU7D2O848PifSYEs=\",\"curve\":\"P-256\",\"gx\":\"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY=\",\"gy\":\"T+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU=\",\"length\":256,\"n\":\"/////wAAAAD//////////7zm+q2nF56E87nKwvxjJVE=\",\"p\":\"/////wAAAAEAAAAAAAAAAAAAAAD///////////////8=\",\"x\":\"rCDvTTDesQwm8gTcrvcXIG85oBW3xtpyg4S/+oPc/OE=\",\"y\":\"lCM26HCjfDUYeXA9Qk+l9+nebzu6drZGpevI3V1wQHo=\"},\"raw\":\"AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKwg700w3rEMJvIE3K73FyBvOaAVt8bacoOEv/qD3PzhlCM26HCjfDUYeXA9Qk+l9+nebzu6drZGpevI3V1wQHo=\",\"algorithm\":\"ecdsa-sha2-nistp256\",\"fingerprint_sha256\":\"645b731b78b9ffd916e56421eaa213a11f2687438982fce51662b2275d1e154c\"}},\n  \"UserAuth\": [\n    \"publickey\",\n    \"password\"\n  ],\n  \"Crypto\": null\n}",
+        "ip": "10.129.72.30",
+        "timestamp": "2026-11-21T12:44:23.133208833-05:00",
+        "matcher-status": true
+      }
+    },
+    {
+      "template_id": "weak-csp-detect",
+      "name": "Weak Content Security Policy - Detect",
+      "severity": "info",
+      "matched_at": "http://takeoff.htb",
+      "description": "Detected misconfigured CSP directives containing unsafe and overly permissive keywords that weakened resource loading restrictions. This configuration allowed high-risk script behaviors, resulting in reduced protection against XSS attacks.\n",
+      "cve_id": null,
+      "cvss_score": null,
+      "curl_command": "curl -X 'GET' -d '' -H 'Accept: */*' -H 'Accept-Language: en' -H 'Cookie: session_token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoyLCJleHAiOjE3OTUzMzkzNDAsImlhdCI6MTc5NTI1Mjk0MCwiaXNzIjoidGFrZW9mZi5odGIifQ.sQTMV7ng8IxV63VffX1n7RJ_WCSzFV5kCCy5ZkO0F9w' -H 'User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/119.0' 'http://takeoff.htb'",
+      "extracted_results": [
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:"
+      ],
+      "tags": [
+        "csp",
+        "misconfig",
+        "headers",
+        "vuln"
+      ],
+      "reference": [
+        "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/frame-ancestors",
+        "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/script-src",
+        "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/object-src",
+        "https://content-security-policy.com/"
+      ],
+      "raw": {
+        "template": "http/misconfiguration/weak-csp-detect.yaml",
+        "template-url": "https://cloud.projectdiscovery.io/public/weak-csp-detect",
+        "template-id": "weak-csp-detect",
+        "template-path": "/home/thuc/nuclei-templates/http/misconfiguration/weak-csp-detect.yaml",
+        "info": {
+          "name": "Weak Content Security Policy - Detect",
+          "author": [
+            "pussycat0x",
+            "celbahraoui"
+          ],
+          "tags": [
+            "csp",
+            "misconfig",
+            "headers",
+            "vuln"
+          ],
+          "description": "Detected misconfigured CSP directives containing unsafe and overly permissive keywords that weakened resource loading restrictions. This configuration allowed high-risk script behaviors, resulting in reduced protection against XSS attacks.\n",
+          "reference": [
+            "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/frame-ancestors",
+            "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/script-src",
+            "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/object-src",
+            "https://content-security-policy.com/"
+          ],
+          "severity": "info",
+          "metadata": {
+            "max-request": 1,
+            "verified": true
+          },
+          "classification": {
+            "cve-id": null,
+            "cwe-id": [
+              "cwe-693"
+            ]
+          }
+        },
+        "matcher-name": "unsafe-script-src",
+        "type": "http",
+        "host": "takeoff.htb",
+        "port": "80",
+        "scheme": "http",
+        "url": "http://takeoff.htb",
+        "matched-at": "http://takeoff.htb",
+        "extracted-results": [
+          "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:"
+        ],
+        "request": "GET / HTTP/1.1\r\nHost: takeoff.htb\r\nUser-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/119.0\r\nConnection: close\r\nAccept: */*\r\nAccept-Language: en\r\nCookie: session_token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoyLCJleHAiOjE3OTUzMzkzNDAsImlhdCI6MTc5NTI1Mjk0MCwiaXNzIjoidGFrZW9mZi5odGIifQ.sQTMV7ng8IxV63VffX1n7RJ_WCSzFV5kCCy5ZkO0F9w\r\nAccept-Encoding: gzip\r\n\r\n",
+        "response": "HTTP/1.1 303 See Other\r\nConnection: close\r\nContent-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:\r\nDate: Sat, 21 Nov 2026 11:51:12 GMT\r\nLocation: /dashboard\r\nReferrer-Policy: strict-origin-when-cross-origin\r\nServer: nginx\r\nVary: Accept-Encoding\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nX-Powered-By: Echo\r\nX-Xss-Protection: 1; mode=block\r\nContent-Length: 0\r\n\r\n",
+        "ip": "10.129.72.30",
+        "timestamp": "2026-11-21T12:44:49.483293384-05:00",
+        "curl-command": "curl -X 'GET' -d '' -H 'Accept: */*' -H 'Accept-Language: en' -H 'Cookie: session_token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoyLCJleHAiOjE3OTUzMzkzNDAsImlhdCI6MTc5NTI1Mjk0MCwiaXNzIjoidGFrZW9mZi5odGIifQ.sQTMV7ng8IxV63VffX1n7RJ_WCSzFV5kCCy5ZkO0F9w' -H 'User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/119.0' 'http://takeoff.htb'",
+        "matcher-status": true
+      }
+    },
+    {
+      "template_id": "xss-deprecated-header",
+      "name": "XSS-Protection Header - Cross-Site Scripting",
+      "severity": "info",
+      "matched_at": "http://takeoff.htb",
+      "description": "Setting the XSS-Protection header is deprecated. Setting the header to anything other than `0` can actually introduce an XSS vulnerability.",
+      "cve_id": null,
+      "cvss_score": null,
+      "curl_command": "curl -X 'GET' -d '' -H 'Accept: */*' -H 'Accept-Language: en' -H 'Cookie: session_token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoyLCJleHAiOjE3OTUzMzkzNDAsImlhdCI6MTc5NTI1Mjk0MCwiaXNzIjoidGFrZW9mZi5odGIifQ.sQTMV7ng8IxV63VffX1n7RJ_WCSzFV5kCCy5ZkO0F9w' -H 'User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/119.0' 'http://takeoff.htb'",
+      "extracted_results": [
+        "1; mode=block"
+      ],
+      "tags": [
+        "xss",
+        "misconfig",
+        "generic",
+        "vuln"
+      ],
+      "reference": [
+        "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-XSS-Protection",
+        "https://owasp.org/www-project-secure-headers/#x-xss-protection"
+      ],
+      "raw": {
+        "template": "http/misconfiguration/xss-deprecated-header.yaml",
+        "template-url": "https://cloud.projectdiscovery.io/public/xss-deprecated-header",
+        "template-id": "xss-deprecated-header",
+        "template-path": "/home/thuc/nuclei-templates/http/misconfiguration/xss-deprecated-header.yaml",
+        "info": {
+          "name": "XSS-Protection Header - Cross-Site Scripting",
+          "author": [
+            "joshlarsen"
+          ],
+          "tags": [
+            "xss",
+            "misconfig",
+            "generic",
+            "vuln"
+          ],
+          "description": "Setting the XSS-Protection header is deprecated. Setting the header to anything other than `0` can actually introduce an XSS vulnerability.",
+          "reference": [
+            "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-XSS-Protection",
+            "https://owasp.org/www-project-secure-headers/#x-xss-protection"
+          ],
+          "severity": "info",
+          "metadata": {
+            "max-request": 1
+          },
+          "classification": {
+            "cve-id": null,
+            "cwe-id": [
+              "cwe-79"
+            ],
+            "cvss-metrics": "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N"
+          }
+        },
+        "type": "http",
+        "host": "takeoff.htb",
+        "port": "80",
+        "scheme": "http",
+        "url": "http://takeoff.htb",
+        "matched-at": "http://takeoff.htb",
+        "extracted-results": [
+          "1; mode=block"
+        ],
+        "request": "GET / HTTP/1.1\r\nHost: takeoff.htb\r\nUser-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/119.0\r\nConnection: close\r\nAccept: */*\r\nAccept-Language: en\r\nCookie: session_token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoyLCJleHAiOjE3OTUzMzkzNDAsImlhdCI6MTc5NTI1Mjk0MCwiaXNzIjoidGFrZW9mZi5odGIifQ.sQTMV7ng8IxV63VffX1n7RJ_WCSzFV5kCCy5ZkO0F9w\r\nAccept-Encoding: gzip\r\n\r\n",
+        "response": "HTTP/1.1 303 See Other\r\nConnection: close\r\nContent-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:\r\nDate: Sat, 21 Nov 2026 11:51:12 GMT\r\nLocation: /dashboard\r\nReferrer-Policy: strict-origin-when-cross-origin\r\nServer: nginx\r\nVary: Accept-Encoding\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nX-Powered-By: Echo\r\nX-Xss-Protection: 1; mode=block\r\nContent-Length: 0\r\n\r\n",
+        "ip": "10.129.72.30",
+        "timestamp": "2026-11-21T12:44:49.484205909-05:00",
+        "curl-command": "curl -X 'GET' -d '' -H 'Accept: */*' -H 'Accept-Language: en' -H 'Cookie: session_token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoyLCJleHAiOjE3OTUzMzkzNDAsImlhdCI6MTc5NTI1Mjk0MCwiaXNzIjoidGFrZW9mZi5odGIifQ.sQTMV7ng8IxV63VffX1n7RJ_WCSzFV5kCCy5ZkO0F9w' -H 'User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/119.0' 'http://takeoff.htb'",
+        "matcher-status": true
+      }
+    }
+  ],
+  "scanned_tags": [
+    "misconfig",
+    "exposure",
+    "default-login",
+    "echogo",
+    "htmx",
+    "nginx"
+  ]
+}

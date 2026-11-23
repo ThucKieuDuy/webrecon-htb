@@ -1,0 +1,436 @@
+version: '1.0'
+signatures:
+- id: nginx
+  name: Nginx
+  category: Web Server
+  rules:
+  - type: header
+    name: server
+    pattern: (?i)\bnginx(?:/([0-9\.]+))?
+    version_group: 1
+    confidence: 95
+- id: apache
+  name: Apache
+  category: Web Server
+  rules:
+  - type: header
+    name: server
+    pattern: (?i)\bapache(?:/([0-9\.]+))?
+    version_group: 1
+    confidence: 95
+- id: microsoft-iis
+  name: Microsoft IIS
+  category: Web Server
+  rules:
+  - type: header
+    name: server
+    pattern: (?i)\bmicrosoft-iis(?:/([0-9\.]+))?
+    version_group: 1
+    confidence: 95
+  - type: header
+    name: x-powered-by
+    pattern: (?i)\basp\.net\b
+    confidence: 60
+- id: caddy
+  name: Caddy
+  category: Web Server
+  rules:
+  - type: header
+    name: server
+    pattern: (?i)\bcaddy\b
+    confidence: 95
+- id: litespeed
+  name: LiteSpeed
+  category: Web Server
+  rules:
+  - type: header
+    name: server
+    pattern: (?i)\blitespeed\b
+    confidence: 95
+- id: openresty
+  name: OpenResty
+  category: Web Server
+  rules:
+  - type: header
+    name: server
+    pattern: (?i)\bopenresty(?:/([0-9\.]+))?
+    version_group: 1
+    confidence: 95
+- id: cloudflare
+  name: Cloudflare
+  category: CDN / Proxy
+  rules:
+  - type: header
+    name: server
+    pattern: (?i)\bcloudflare\b
+    confidence: 90
+  - type: header
+    name: cf-ray
+    pattern: .*
+    confidence: 95
+- id: gunicorn
+  name: Gunicorn
+  category: Web Server (WSGI)
+  rules:
+  - type: header
+    name: server
+    pattern: (?i)\bgunicorn(?:/([0-9\.]+))?
+    version_group: 1
+    confidence: 95
+- id: uvicorn
+  name: Uvicorn
+  category: Web Server (ASGI)
+  rules:
+  - type: header
+    name: server
+    pattern: (?i)\buvicorn\b
+    confidence: 95
+- id: werkzeug
+  name: Werkzeug
+  category: Web Server (WSGI)
+  rules:
+  - type: header
+    name: server
+    pattern: (?i)\bwerkzeug(?:/([0-9\.]+))?
+    version_group: 1
+    confidence: 95
+- id: echo-go
+  name: Echo (Go)
+  category: Backend Framework
+  rules:
+  - type: header
+    name: x-powered-by
+    pattern: (?i)\becho\b
+    confidence: 100
+- id: go
+  name: Go
+  category: Programming Language
+  rules:
+  - type: header
+    name: x-powered-by
+    pattern: (?i)\becho\b
+    confidence: 95
+- id: spring-boot
+  name: Spring Boot
+  category: Backend Framework
+  rules:
+  - type: header
+    name: x-application-context
+    pattern: .*
+    confidence: 95
+  - type: body
+    pattern: (?i)Whitelabel Error Page
+    confidence: 95
+  - type: cookie
+    pattern: (?i)\bjsessionid=
+    confidence: 65
+  - type: favicon_hash
+    hash: 116323821
+    confidence: 95
+  - type: favicon_hash
+    hash: 1356885820
+    confidence: 95
+- id: java
+  name: Java
+  category: Programming Language
+  rules:
+  - type: cookie
+    pattern: (?i)\bjsessionid=
+    confidence: 70
+  - type: header
+    name: x-application-context
+    pattern: .*
+    confidence: 90
+- id: laravel
+  name: Laravel
+  category: Backend Framework
+  rules:
+  - type: cookie
+    pattern: (?i)\blaravel_session=
+    confidence: 90
+  - type: dom
+    pattern: (?i)<input[^>]+name=["']_token["']
+    confidence: 85
+  - type: favicon_hash
+    hash: 986506307
+    confidence: 95
+  - type: favicon_hash
+    hash: 427005470
+    confidence: 95
+- id: php
+  name: PHP
+  category: Programming Language
+  rules:
+  - type: header
+    name: x-powered-by
+    pattern: (?i)\bphp(?:/([0-9\.]+))?
+    version_group: 1
+    confidence: 95
+  - type: cookie
+    pattern: (?i)\bphpsessid=
+    confidence: 90
+- id: django
+  name: Django
+  category: Backend Framework
+  rules:
+  - type: cookie
+    pattern: (?i)\bcsrftoken=
+    confidence: 85
+  - type: dom
+    pattern: (?i)<input[^>]+name=["']csrfmiddlewaretoken["']
+    confidence: 95
+  - type: header
+    name: x-powered-by
+    pattern: (?i)\bdjango\b
+    confidence: 95
+- id: python
+  name: Python
+  category: Programming Language
+  rules:
+  - type: cookie
+    pattern: (?i)\bcsrftoken=
+    confidence: 60
+  - type: header
+    name: server
+    pattern: (?i)\b(?:gunicorn|uvicorn|werkzeug)\b
+    confidence: 85
+  - type: header
+    name: x-powered-by
+    pattern: (?i)\b(?:flask|django|fastapi)\b
+    confidence: 95
+- id: flask
+  name: Flask
+  category: Backend Framework
+  rules:
+  - type: header
+    name: x-powered-by
+    pattern: (?i)\bflask\b
+    confidence: 95
+  - type: cookie
+    pattern: (?i)\bsession=\.eJ[a-zA-Z0-9_\-]+\.
+    confidence: 85
+- id: ruby-on-rails
+  name: Ruby on Rails
+  category: Backend Framework
+  rules:
+  - type: header
+    name: x-powered-by
+    pattern: (?i)\brails\b
+    confidence: 95
+  - type: header
+    name: x-runtime
+    pattern: ^[0-9\.]+$
+    confidence: 60
+  - type: dom
+    pattern: (?i)name=["']authenticity_token["']
+    confidence: 90
+- id: asp-net
+  name: ASP.NET
+  category: Backend Framework
+  rules:
+  - type: header
+    name: x-powered-by
+    pattern: (?i)\basp\.net\b
+    confidence: 90
+  - type: header
+    name: x-aspnet-version
+    pattern: ([0-9\.]+)
+    version_group: 1
+    confidence: 95
+  - type: dom
+    pattern: (?i)id=["']__VIEWSTATE["']
+    confidence: 95
+  - type: cookie
+    pattern: (?i)\basp\.net_sessionid=
+    confidence: 90
+- id: express
+  name: Express
+  category: Backend Framework
+  rules:
+  - type: header
+    name: x-powered-by
+    pattern: (?i)\bexpress\b
+    confidence: 95
+  - type: cookie
+    pattern: (?i)\bconnect\.sid=
+    confidence: 85
+- id: node-js
+  name: Node.js
+  category: Programming Language
+  rules:
+  - type: header
+    name: x-powered-by
+    pattern: (?i)\b(?:express|next\.js|nuxt)\b
+    confidence: 85
+- id: next-js
+  name: Next.js
+  category: Backend Framework
+  rules:
+  - type: header
+    name: x-powered-by
+    pattern: (?i)\bnext\.js\b
+    confidence: 95
+  - type: dom
+    pattern: (?i)(?:id=["']__NEXT_DATA__|\/_next\/static\/)
+    confidence: 95
+- id: nuxt-js
+  name: Nuxt.js
+  category: Backend Framework
+  rules:
+  - type: header
+    name: x-powered-by
+    pattern: (?i)\bnuxt\b
+    confidence: 95
+  - type: dom
+    pattern: (?i)(?:id=["']__NUXT__|\/_nuxt\/)
+    confidence: 95
+- id: htmx
+  name: HTMX
+  category: Frontend Framework
+  rules:
+  - type: dom
+    pattern: (?i)(?:src=["'][^"']*htmx(?:\.min)?\.js|hx-(?:get|post|target|swap|boost)=)
+    confidence: 95
+- id: react
+  name: React
+  category: Frontend Framework
+  rules:
+  - type: dom
+    pattern: (?i)(?:src=["'][^"']*react(?:\.production|\.development)?\.js|data-reactroot|__reactFiber)
+    confidence: 95
+- id: vue-js
+  name: Vue.js
+  category: Frontend Framework
+  rules:
+  - type: dom
+    pattern: (?i)(?:src=["'][^"']*vue(?:\.runtime|\.min)?\.js|data-v-[a-zA-Z0-9]+)
+    confidence: 95
+- id: angular
+  name: Angular
+  category: Frontend Framework
+  rules:
+  - type: dom
+    pattern: (?i)(?:src=["'][^"']*angular(?:\.min)?\.js|ng-version=)
+    confidence: 95
+- id: alpine-js
+  name: Alpine.js
+  category: Frontend Framework
+  rules:
+  - type: dom
+    pattern: (?i)(?:src=["'][^"']*alpine(?:\.min)?\.js|x-data=)
+    confidence: 95
+- id: bootstrap
+  name: Bootstrap
+  category: UI Framework
+  rules:
+  - type: dom
+    pattern: (?i)(?:src=["'][^"']*bootstrap(?:\.bundle|\.min)?\.js|href=["'][^"']*bootstrap(?:\.min)?\.css)
+    confidence: 90
+- id: tailwind-css
+  name: Tailwind CSS
+  category: UI Framework
+  rules:
+  - type: dom
+    pattern: (?i)(?:href=["'][^"']*tailwind(?:\.min)?\.css)
+    confidence: 90
+- id: jquery
+  name: jQuery
+  category: JavaScript Library
+  rules:
+  - type: dom
+    pattern: (?i)(?:src=["'][^"']*jquery(?:\.min)?\.js)
+    confidence: 90
+- id: wordpress
+  name: WordPress
+  category: CMS
+  rules:
+  - type: meta
+    name: generator
+    pattern: (?i)wordpress(?:[\s/]([0-9\.]+))?
+    version_group: 1
+    confidence: 100
+  - type: dom
+    pattern: (?i)/wp-(?:content|includes)/
+    confidence: 90
+  - type: favicon_hash
+    hash: -1406456722
+    confidence: 90
+- id: drupal
+  name: Drupal
+  category: CMS
+  rules:
+  - type: meta
+    name: generator
+    pattern: (?i)drupal(?:[\s/]([0-9\.]+))?
+    version_group: 1
+    confidence: 100
+  - type: header
+    name: x-generator
+    pattern: (?i)drupal(?:[\s/]([0-9\.]+))?
+    version_group: 1
+    confidence: 95
+  - type: favicon_hash
+    hash: 1159981081
+    confidence: 90
+- id: phpmyadmin
+  name: phpMyAdmin
+  category: Database Management
+  rules:
+  - type: dom
+    pattern: (?i)(?:pma_absolute_uri|phpMyAdmin)
+    confidence: 90
+  - type: favicon_hash
+    hash: 1379510103
+    confidence: 95
+- id: jenkins
+  name: Jenkins
+  category: CI/CD
+  rules:
+  - type: header
+    name: x-jenkins
+    pattern: ([0-9\.]+)
+    version_group: 1
+    confidence: 100
+  - type: favicon_hash
+    hash: 81586312
+    confidence: 95
+- id: jwt
+  name: JWT Authentication
+  category: Authentication
+  rules:
+  - type: cookie
+    pattern: (?i)\b(?:session_)?token=eyJ[a-zA-Z0-9_\-]+\.[a-zA-Z0-9_\-]+\.
+    confidence: 90
+  - type: header
+    name: authorization
+    pattern: (?i)bearer\s+eyJ[a-zA-Z0-9_\-]+\.[a-zA-Z0-9_\-]+\.
+    confidence: 90
+- id: debian-linux
+  name: Debian Linux
+  category: Operating System
+  rules:
+  - type: banner
+    pattern: (?i)\bdebian\b
+    confidence: 95
+- id: ubuntu-linux
+  name: Ubuntu Linux
+  category: Operating System
+  rules:
+  - type: banner
+    pattern: (?i)\bubuntu\b
+    confidence: 95
+- id: alpine-linux
+  name: Alpine Linux
+  category: Operating System
+  rules:
+  - type: banner
+    pattern: (?i)\balpine\b
+    confidence: 95
+- id: openssh
+  name: OpenSSH
+  category: Service
+  rules:
+  - type: banner
+    pattern: (?i)\bopenssh(?:[\s/]([0-9\.]+[a-z0-9]*))?
+    version_group: 1
+    confidence: 95
