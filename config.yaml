@@ -1,194 +1,102 @@
 # ==============================================================================
-# Web Recon & Security Assessment Tool - Configuration
-# Hỗ trợ 2 profiles: 'htb' (Lab nội bộ) và 'realworld' (Pentest / Bug Bounty)
+# Web Recon & Security Assessment Tool - HTB Lab Configuration
+# Tối ưu 100% cho môi trường Hack The Box & Private Labs
 # ==============================================================================
 
-profiles:
-  # ----------------------------------------------------------------------------
-  # PROFILE: htb (HackTheBox & Private Labs)
-  # - Bỏ qua passive OSINT
-  # - Threads cao, không giới hạn rate-limit gắt gao
-  # - Tập trung VHost fuzzing, Dir fuzzing, JS endpoint extraction & targeted Nuclei
-  # ----------------------------------------------------------------------------
-  htb:
-    general:
-      threads: 40
-      timeout: 10
-      rate_limit: 0 # 0 = không giới hạn
-      retries: 2
-      custom_headers:
-        User-Agent: "Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/119.0"
+general:
+  threads: 40
+  timeout: 10
+  rate_limit: 0 # 0 = không giới hạn
+  retries: 2
+  proxy: null # Ví dụ: "http://127.0.0.1:8080" (Burp Suite Pro)
+  burp_bridge_url: "http://127.0.0.1:8899" # Local HTTP bridge của extension webrecon-cookie-bridge.jar
+  auto_burp_cookie: true # Tự hỏi Burp Bridge lấy cookie mới nhất nếu không truyền --cookie/--auth-header
+  custom_headers:
+    User-Agent: "Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/119.0"
 
-    nmap: # nmap port scan
-      top_ports: 1000
-      service_detection: true
-      timing: 4
-      timeout: 300
-      extra_flags: ["-Pn", "-n"]
+nmap: # nmap port scan
+  top_ports: 1000
+  service_detection: true
+  timing: 4
+  timeout: 300
+  extra_flags: ["-Pn", "-n"]
 
-    fingerprint: # httpx
-      threads: 40
-      timeout: 10
-      follow_redirects: true
-      tech_detect: true
-      status_code: true
-      title: true
-      web_server: true
-      cdn: false
-      extract_cname: false
+fingerprint: # httpx
+  threads: 40
+  timeout: 10
+  follow_redirects: true
+  tech_detect: true
+  status_code: true
+  title: true
+  web_server: true
+  cdn: false
+  extract_cname: false
 
-    vhost: # ffuf vhost
-      wordlist: "/home/thuc/Downloads/n0kovo_subdomains_tiny.txt"
-      threads: 40
-      timeout: 8
-      auto_calibrate: true # -ac flag tự động lọc phản hồi rác
-      match_status: [200, 204, 301, 302, 307, 401, 403, 500]
+vhost: # ffuf vhost
+  wordlist: "/home/thuc/Downloads/subdomains-top1million-5000.txt"
+  threads: 20
+  timeout: 10
+  auto_calibrate: true # -ac flag tự động lọc phản hồi rác
+  verify_discovered: true # Xác minh lại VHost phát hiện được với baseline để loại false positive do lag VPN
+  match_status: [200, 204, 301, 302, 307, 401, 403, 500]
 
-    directory: # feroxbuster / ffuf
-      tool: "feroxbuster" # 'feroxbuster' hoặc 'ffuf'
-      wordlist: "/home/thuc/Downloads/raft-medium-directories.txt"
-      threads: 30
-      depth: 1
-      no_recursion: true
-      timeout: 600
-      auto_calibrate: true
-      insecure: true # Bỏ qua xác thực SSL/TLS self-signed
-      extensions: [] # Fuzz thư mục trước, chỉ thêm đuôi nếu khớp tech stack (VD: .php)
-      status_codes: [200, 204, 301, 302, 307, 401, 403, 500]
-      stop_on_error: false
+directory: # feroxbuster / ffuf
+  tool: "feroxbuster" # 'feroxbuster' hoặc 'ffuf'
+  wordlist: "/home/thuc/Downloads/raft-medium-directories.txt"
+  threads: 30
+  depth: 1
+  no_recursion: true
+  timeout: 600
+  auto_calibrate: true
+  insecure: true # Bỏ qua xác thực SSL/TLS self-signed
+  extensions: [] # Fuzz thư mục trước, chỉ thêm đuôi nếu khớp tech stack (VD: .php)
+  status_codes: [200, 204, 301, 302, 307, 401, 403, 500]
+  stop_on_error: false
+  time_limit: "3m" # Trần thời gian tối đa cho feroxbuster trên lab
 
-    crawl: # katana
-      depth: 3
-      threads: 20
-      timeout: 300
-      crawl_scope: true
-      automatic_form_fill: false
-      js_crawl: true
-      extract_endpoints: true
+crawl: # katana
+  depth: 3
+  threads: 20
+  timeout: 300
+  crawl_duration: "90s"
+  headless_crawl_duration: "60s"
+  headless_threads: 4
+  headless_depth: 2
+  crawl_scope: true
+  automatic_form_fill: false
+  js_crawl: true
+  extract_endpoints: true
 
-    http_checks: # Quick HTTP & Configuration Checks
-      enabled: true
-      timeout: 10
-      insecure: true # Bỏ qua cảnh báo SSL tự ký trong lab HTB
+http_checks: # Quick HTTP Checks (OPTIONS, CORS, Anti Soft-404)
+  enabled: true
+  timeout: 10
+  insecure: true # Bỏ qua cảnh báo SSL tự ký trong lab HTB
 
-    js_analysis: # JavaScript Static Analysis & Secret Detection
-      enabled: true
-      max_file_size_bytes: 2097152 # 2MB
-      timeout: 15
-      insecure: true
+js_analysis: # JavaScript Static Analysis & Secret Detection
+  enabled: true
+  max_file_size_bytes: 2097152 # 2MB
+  timeout: 15
+  insecure: true
 
-    vuln: # nuclei
-      rate_limit: 100
-      concurrency: 25
-      timeout: 600
-      severity: ["info", "low", "medium", "high", "critical"]
-      tags_only: true # Chỉ quét các tag khớp với tech stack phát hiện được từ httpx
-      base_tags: ["misconfig", "exposure", "default-login"] # Luôn gộp với tech_tags
-      fallback_tags: ["misconfig", "exposure", "default-login"]
-      extra_flags: ["-silent", "-no-interactsh"]
+vuln: # nuclei
+  rate_limit: 35
+  concurrency: 10
+  timeout: 600
+  request_timeout: 6
+  retries: 1
+  max_host_error: 30
+  max_dast_urls: 30
+  severity: ["info", "low", "medium", "high", "critical"]
+  tags_only: true # Chỉ quét các tag khớp với tech stack phát hiện được từ httpx
+  base_tags: ["misconfig", "exposure", "default-login"] # Luôn gộp với tech_tags
+  fallback_tags: ["misconfig", "exposure", "default-login"]
+  extra_flags: ["-silent", "-no-interactsh"]
 
-    cve: # Passive CVE Lookup (NVD & OSV)
-      enabled: true
-      severity: ["high", "critical"]
-      timeout: 15
-      nvd_api_key: null # Nhập API key nếu có để tăng tốc truy vấn NVD
-      delay_with_key: 0.6
-      delay_without_key: 6.0
-
-  # ----------------------------------------------------------------------------
-  # PROFILE: realworld (Engagements / Bug Bounty)
-  # - Áp dụng rate_limit và timeout cẩn thận để tránh DoS hoặc WAF ban
-  # - Bắt buộc hỗ trợ custom headers (pentester ID, auth tokens)
-  # - Kiểm soát chặt scope và deduplication
-  # ----------------------------------------------------------------------------
-  realworld:
-    general:
-      threads: 15
-      timeout: 15
-      rate_limit: 30 # Giới hạn 30 req/giây để tránh WAF block / DoS
-      retries: 3
-      custom_headers:
-        User-Agent: "SecurityAudit/1.0 (Pentest Assessment; contact: security@example.com)"
-        X-Bug-Bounty: "authorized-pentest"
-
-    nmap: # nmap port scan
-      top_ports: 1000
-      service_detection: true
-      timing: 3
-      timeout: 600
-      extra_flags: ["-Pn", "-n"]
-
-    fingerprint: # httpx
-      threads: 15
-      timeout: 15
-      follow_redirects: true
-      tech_detect: true
-      status_code: true
-      title: true
-      web_server: true
-      cdn: true
-      extract_cname: true
-
-    vhost: # ffuf vhost
-      wordlist: "/usr/share/seclists/Discovery/DNS/subdomains-top1million-20000.txt"
-      threads: 15
-      timeout: 10
-      auto_calibrate: true
-      match_status: [200, 204, 301, 302, 307, 401, 403]
-
-    directory: # feroxbuster / ffuf
-      tool: "ffuf"
-      wordlist: "/usr/share/seclists/Discovery/Web-Content/raft-small-words.txt"
-      threads: 15
-      depth: 1
-      no_recursion: true
-      timeout: 900
-      auto_calibrate: true
-      insecure: false # Nghiêm ngặt xác thực SSL/TLS môi trường thực tế
-      extensions: [] # Chỉ kích hoạt khi phát hiện tech stack phù hợp
-      status_codes: [200, 204, 301, 302, 307, 401, 403]
-      stop_on_error: true
-
-    crawl: # katana
-      depth: 2
-      threads: 10
-      timeout: 450
-      crawl_scope: true
-      automatic_form_fill: false
-      js_crawl: true
-      extract_endpoints: true
-
-    http_checks: # Quick HTTP & Configuration Checks
-      enabled: true
-      timeout: 15
-      insecure: false # Nghiêm ngặt kiểm tra SSL trong môi trường thật
-
-    js_analysis: # JavaScript Static Analysis & Secret Detection
-      enabled: true
-      max_file_size_bytes: 2097152 # 2MB
-      timeout: 20
-      insecure: false
-
-    vuln: # nuclei
-      rate_limit: 30
-      concurrency: 10
-      timeout: 900
-      severity: ["low", "medium", "high", "critical"]
-      tags_only: true
-      base_tags: ["misconfig", "exposure"] # Luôn gộp với tech_tags
-      fallback_tags: ["misconfig", "exposure"]
-      extra_flags: ["-silent"]
-
-    cve: # Passive CVE Lookup (NVD & OSV)
-      enabled: true
-      severity: ["high", "critical"]
-      timeout: 20
-      nvd_api_key: null
-      delay_with_key: 0.6
-      delay_without_key: 6.0
+cve: # Local SearchSploit Lookup
+  enabled: true
+  timeout: 15
 
 # Cài đặt output mặc định
 output:
   base_dir: "output"
   dedup_fields: ["content_length", "title"]
-

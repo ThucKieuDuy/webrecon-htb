@@ -148,6 +148,36 @@ class Signature(BaseModel):
 
 DEFAULT_SIGNATURES_FILE = Path(__file__).resolve().parent.parent / "rules" / "tech_signatures.yaml"
 
+# Lightweight HTB application/CMS signatures matched against HTML <title>, JS filenames, and paths
+HTB_APP_SIGNATURES: List[Dict[str, Any]] = [
+    {"name": "FreePBX", "category": "Web Application", "title_re": r"(?i)\bfreepbx\b", "asset_re": r"(?i)\bfreepbx(?:\.min)?\.js(?:\?[^\"'\s]*?(?:load_version|ver|version)=v?([0-9]+(?:\.[0-9]+)+))?"},
+    {"name": "Grafana", "category": "Monitoring", "title_re": r"(?i)\bgrafana\b", "asset_re": r"(?i)(?:grafana\.|public/build/grafana)"},
+    {"name": "GitLab", "category": "DevOps", "title_re": r"(?i)\bgitlab\b", "asset_re": r"(?i)/assets/webpack/gitlab"},
+    {"name": "Jenkins", "category": "CI/CD", "title_re": r"(?i)\bjenkins\b", "asset_re": r"(?i)(?:/static/[a-f0-9]+/scripts/hudson-behavior\.js|/j_acegi_security_check)"},
+    {"name": "Gitea", "category": "DevOps", "title_re": r"(?i)\bgitea\b", "asset_re": r"(?i)gitea\.js"},
+    {"name": "WordPress", "category": "CMS", "title_re": r"(?i)\bwordpress\b", "asset_re": r"(?i)/wp-(?:content|includes)/"},
+    {"name": "Joomla", "category": "CMS", "title_re": r"(?i)\bjoomla\b", "asset_re": r"(?i)/media/jui/js/|/administrator/index\.php"},
+    {"name": "Drupal", "category": "CMS", "title_re": r"(?i)\bdrupal\b", "asset_re": r"(?i)drupal\.js|/sites/default/files/"},
+    {"name": "Moodle", "category": "LMS", "title_re": r"(?i)\bmoodle\b", "asset_re": r"(?i)/lib/javascript\.php|moodle-core"},
+    {"name": "Nextcloud", "category": "Collaboration", "title_re": r"(?i)\bnextcloud\b", "asset_re": r"(?i)/apps/files/|nextcloud\.js"},
+    {"name": "OwnCloud", "category": "Collaboration", "title_re": r"(?i)\bowncloud\b", "asset_re": r"(?i)owncloud\.js|/core/js/oc\.js"},
+    {"name": "Roundcube", "category": "Webmail", "title_re": r"(?i)\broundcube\b", "asset_re": r"(?i)rcmail\.js|program/js/app\.min\.js"},
+    {"name": "phpMyAdmin", "category": "Database Admin", "title_re": r"(?i)\bphpmyadmin\b", "asset_re": r"(?i)phpmyadmin|js/dist/ajax\.js"},
+    {"name": "Zabbix", "category": "Monitoring", "title_re": r"(?i)\bzabbix\b", "asset_re": r"(?i)zabbix\.php|jsLoader\.php"},
+    {"name": "Nagios XI", "category": "Monitoring", "title_re": r"(?i)\bnagios\s*xi\b", "asset_re": r"(?i)/nagiosxi/"},
+    {"name": "Nagios", "category": "Monitoring", "title_re": r"(?i)\bnagios\b", "asset_re": r"(?i)/nagios/cgi-bin/"},
+    {"name": "Webmin", "category": "Admin Panel", "title_re": r"(?i)\bwebmin\b", "asset_re": r"(?i)session_login\.cgi"},
+    {"name": "Plesk", "category": "Admin Panel", "title_re": r"(?i)\bplesk\b", "asset_re": r"(?i)/cp/javascript/plesk"},
+    {"name": "Splunk", "category": "SIEM", "title_re": r"(?i)\bsplunk\b", "asset_re": r"(?i)/en-US/static/@|splunk\.js"},
+    {"name": "Kibana", "category": "Monitoring", "title_re": r"(?i)\bkibana\b", "asset_re": r"(?i)kibana\.bundle\.js|/app/kibana"},
+    {"name": "Metabase", "category": "BI", "title_re": r"(?i)\bmetabase\b", "asset_re": r"(?i)app/dist/app-main\..*\.js|metabase"},
+    {"name": "Keycloak", "category": "IAM", "title_re": r"(?i)\bkeycloak\b", "asset_re": r"(?i)/auth/realms/|keycloak\.js"},
+    {"name": "ArgoCD", "category": "DevOps", "title_re": r"(?i)\bargo\s*cd\b", "asset_re": r"(?i)/assets/argo"},
+    {"name": "Portainer", "category": "Containers", "title_re": r"(?i)\bportainer\b", "asset_re": r"(?i)portainer\..*\.js"},
+]
+
+_HTML_TITLE_RE = re.compile(r"(?is)<title[^>]*>(.*?)</title>")
+
 INLINE_DEFAULT_SIGNATURES: List[Dict[str, Any]] = [
     {
         "id": "nginx",
@@ -311,6 +341,8 @@ class TechDetector:
         favicon_hash: Optional[int] = None,
         service_banners: Optional[List[str]] = None,
         existing_tech: Optional[List[str]] = None,
+        title: Optional[str] = None,
+        urls: Optional[List[str]] = None,
     ) -> List[DetectedTech]:
         """Perform multi-layer fingerprinting against loaded signatures."""
         detected_map: Dict[str, DetectedTech] = {}
@@ -466,6 +498,68 @@ class TechDetector:
                         evidences=matches_for_sig
                     )
 
+        # 3.5. Match HTB application/CMS signatures against HTML <title>, JS filenames, and paths
+        effective_title = (title or "").strip()
+        if not effective_title and body:
+            tm = _HTML_TITLE_RE.search(body)
+            if tm:
+                effective_title = tm.group(1).strip()
+
+        asset_haystack_parts: List[str] = []
+        if urls:
+            asset_haystack_parts.extend(str(u) for u in urls if u)
+        if body:
+            asset_haystack_parts.append(body)
+        asset_haystack = "\n".join(asset_haystack_parts)
+
+        for app_sig in HTB_APP_SIGNATURES:
+            app_name = app_sig["name"]
+            app_cat = app_sig["category"]
+            app_evidences: List[Evidence] = []
+            app_ver: Optional[str] = None
+
+            if effective_title and app_sig.get("title_re"):
+                m_t = re.search(app_sig["title_re"], effective_title)
+                if m_t:
+                    app_evidences.append(
+                        Evidence(
+                            rule_type="title",
+                            source="html_title",
+                            matched_value=effective_title[:60],
+                            confidence=95,
+                        )
+                    )
+
+            if asset_haystack and app_sig.get("asset_re"):
+                m_a = re.search(app_sig["asset_re"], asset_haystack)
+                if m_a:
+                    app_evidences.append(
+                        Evidence(
+                            rule_type="asset",
+                            source="js/path",
+                            matched_value=m_a.group(0)[:60],
+                            confidence=95,
+                        )
+                    )
+                    if m_a.lastindex and m_a.lastindex >= 1 and m_a.group(1):
+                        app_ver = m_a.group(1)
+
+            if app_evidences:
+                if app_name in detected_map:
+                    existing = detected_map[app_name]
+                    existing.evidences.extend(app_evidences)
+                    existing.confidence = max(existing.confidence, 95)
+                    if not existing.version and app_ver:
+                        existing.version = app_ver
+                else:
+                    detected_map[app_name] = DetectedTech(
+                        name=app_name,
+                        version=app_ver,
+                        category=app_cat,
+                        confidence=95,
+                        evidences=app_evidences,
+                    )
+
         # 4. Clean up generic duplicates if versioned or more specific ones exist
         results = list(detected_map.values())
         return self._deduplicate_techs(results)
@@ -496,6 +590,7 @@ class TechDetector:
         verify_ssl: bool = False,
         headers: Optional[Dict[str, str]] = None,
         fetch_favicon: bool = True,
+        proxy: Optional[str] = None,
     ) -> TechFingerprintReport:
         """Fetch target homepage & favicon, then run full multi-layer fingerprinting."""
         import requests
@@ -512,6 +607,9 @@ class TechDetector:
 
         session = requests.Session()
         session.headers.update(custom_headers)
+        if proxy:
+            session.proxies.update({"http": proxy, "https": proxy})
+            verify_ssl = False
 
         resp_headers: Dict[str, str] = {}
         resp_body: str = ""
@@ -628,6 +726,8 @@ def detect_technologies(
     service_banners: Optional[List[str]] = None,
     existing_tech: Optional[List[str]] = None,
     favicon_hash: Optional[int] = None,
+    title: Optional[str] = None,
+    urls: Optional[List[str]] = None,
 ) -> List[str]:
     """Inspect all available artifacts to detect technologies comprehensively.
 
@@ -642,5 +742,7 @@ def detect_technologies(
         favicon_hash=favicon_hash,
         service_banners=service_banners,
         existing_tech=existing_tech,
+        title=title,
+        urls=urls,
     )
     return [t.display_name for t in results]

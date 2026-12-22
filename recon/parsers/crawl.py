@@ -1,14 +1,14 @@
 """Parser for Katana JSONL output, extracting and classifying endpoints and JS files."""
 
-import json
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, urljoin, urlparse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from recon.core.extractor import extract_from_html, extract_from_js, is_noise
+from recon.core.extractor import extract_from_html, extract_from_js, is_garbage_js_url, is_noise
 from recon.core.tech_detector import detect_technologies
+from recon.parsers.jsonl_utils import iter_jsonl_records
 
 STATIC_EXTENSIONS = {
     "png", "jpg", "jpeg", "gif", "svg", "ico", "webp", "bmp", "tiff",
@@ -33,6 +33,7 @@ SENSITIVE_PARAM_KEYS = {
 
 class CrawlItem(BaseModel):
     """Normalized entry for a crawled URL/endpoint."""
+    model_config = ConfigDict(extra="ignore")
 
     url: str
     path: str
@@ -49,6 +50,7 @@ class CrawlItem(BaseModel):
 
 class CrawlReport(BaseModel):
     """Aggregated crawler report separating JS files, API/interesting endpoints, and standard URLs."""
+    model_config = ConfigDict(extra="ignore")
 
     target: str
     total_found: int = 0
@@ -117,6 +119,10 @@ def parse_crawl_output(raw_file: Path, target: str) -> CrawlReport:
         ctx_val: Optional[str] = None,
         raw_val: Optional[Dict[str, Any]] = None,
     ):
+        # Reject JS expression garbage URLs before registering
+        if is_garbage_js_url(path_val, allow_simple_placeholders=True) or is_garbage_js_url(url_val, allow_simple_placeholders=True):
+            return
+
         # 1. Normalize path to clean base_path (removing query strings)
         parsed_p = urlparse(path_val if "://" in path_val else f"http://dummy{path_val}")
         base_path = parsed_p.path or "/"
@@ -177,120 +183,117 @@ def parse_crawl_output(raw_file: Path, target: str) -> CrawlReport:
         else:
             standard_items.append(item)
 
-    with open(raw_file, "r", encoding="utf-8", errors="ignore") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
+    for _, data in iter_jsonl_records(raw_file):
+        req_raw = data.get("request")
+        req = req_raw if isinstance(req_raw, dict) else {}
+        resp_raw = data.get("response")
+        resp = resp_raw if isinstance(resp_raw, dict) else {}
 
-            try:
-                data = json.loads(line)
-            except json.JSONDecodeError:
-                continue
+        url = req.get("endpoint") or data.get("endpoint") or data.get("url") or ""
+        url = str(url).strip()
+        if not url:
+            continue
 
-            req = data.get("request") or {}
-            resp = data.get("response") or {}
+        parsed = urlparse(url)
+        path = parsed.path or "/"
 
-            url = req.get("endpoint") or data.get("endpoint") or data.get("url") or ""
-            url = url.strip()
-            if not url:
-                continue
+        # Filter out static assets and JS garbage URLs (e.g. /%5C%22+urlStr+%22, /<window.location.host>)
+        if (
+            is_static_asset(path)
+            or is_garbage_js_url(url, allow_simple_placeholders=False)
+            or is_garbage_js_url(path, allow_simple_placeholders=False)
+            or is_noise(path)
+        ):
+            continue
 
-            parsed = urlparse(url)
-            path = parsed.path or "/"
+        method = str(req.get("method") or data.get("method") or "GET")
+        category = classify_crawl_endpoint(url)
+        status_code = resp.get("status_code") if isinstance(resp, dict) else None
+        source = req.get("source") or data.get("source") or None
+        tag = req.get("tag") or data.get("tag") or None
 
-            # Filter out static assets
-            if is_static_asset(path) or is_noise(path):
-                continue
+        register_item(
+            url_val=url,
+            path_val=url,
+            method_val=method,
+            cat_val=category,
+            source_val=source,
+            status_val=status_code,
+            tag_val=tag,
+            ctx_val="crawl_request",
+            raw_val=data,
+        )
 
-            method = req.get("method") or data.get("method") or "GET"
-            category = classify_crawl_endpoint(url)
-            status_code = resp.get("status_code") if isinstance(resp, dict) else None
-            source = req.get("source") or data.get("source") or None
-            tag = req.get("tag") or data.get("tag") or None
+        # Deep response body extraction & tech detection
+        body = resp.get("body") if isinstance(resp, dict) else None
+        headers = resp.get("headers") if isinstance(resp, dict) else {}
 
-            register_item(
-                url_val=url,
-                path_val=url,
-                method_val=method,
-                cat_val=category,
-                source_val=source,
-                status_val=status_code,
-                tag_val=tag,
-                ctx_val="crawl_request",
-                raw_val=data,
-            )
+        # Tech detection on response headers, body, and request cookies
+        c_cookies = None
+        if isinstance(req, dict):
+            c_cookies = req.get("raw")
+            if not c_cookies and isinstance(req.get("headers"), dict):
+                c_cookies = req.get("headers").get("cookie") or req.get("headers").get("Cookie")
 
-            # Deep response body extraction & tech detection
-            body = resp.get("body") if isinstance(resp, dict) else None
-            headers = resp.get("headers") if isinstance(resp, dict) else {}
+        found_tech = detect_technologies(
+            headers=headers if isinstance(headers, dict) else None,
+            body=body if isinstance(body, str) else None,
+            cookies=c_cookies if isinstance(c_cookies, str) else None,
+        )
+        for t in found_tech:
+            tech_set.add(t)
 
-            # Tech detection on response headers, body, and request cookies
-            c_cookies = None
-            if isinstance(req, dict):
-                c_cookies = req.get("raw")
-                if not c_cookies and isinstance(req.get("headers"), dict):
-                    c_cookies = req.get("headers").get("cookie") or req.get("headers").get("Cookie")
+        if body and isinstance(body, str):
+            content_type = ""
+            if isinstance(headers, dict):
+                content_type = (headers.get("content-type") or headers.get("Content-Type") or "").lower()
 
-            found_tech = detect_technologies(
-                headers=headers if isinstance(headers, dict) else None,
-                body=body if isinstance(body, str) else None,
-                cookies=c_cookies if isinstance(c_cookies, str) else None,
-            )
-            for t in found_tech:
-                tech_set.add(t)
+            discovered_eps = []
+            if "javascript" in content_type or url.endswith((".js", ".mjs")):
+                discovered_eps = extract_from_js(body, source_url=url)
+            elif (
+                "html" in content_type
+                or "<html" in body.lower()
+                or "<form" in body.lower()
+                or "hx-" in body.lower()
+                or "<script" in body.lower()
+            ):
+                html_eps, _ = extract_from_html(body, source_url=url)
+                discovered_eps = html_eps
+            elif "<form" in body.lower() or "hx-" in body.lower():
+                html_eps, _ = extract_from_html(body, source_url=url)
+                discovered_eps = html_eps
+            elif "fetch(" in body or "axios." in body or "function(" in body:
+                discovered_eps = extract_from_js(body, source_url=url)
 
-            if body and isinstance(body, str):
-                content_type = ""
-                if isinstance(headers, dict):
-                    content_type = (headers.get("content-type") or headers.get("Content-Type") or "").lower()
+            for ep in discovered_eps:
+                ep_path = ep.path
+                if is_noise(ep_path) or is_static_asset(ep_path):
+                    continue
 
-                discovered_eps = []
-                if "javascript" in content_type or url.endswith((".js", ".mjs")):
-                    discovered_eps = extract_from_js(body, source_url=url)
-                elif (
-                    "html" in content_type
-                    or "<html" in body.lower()
-                    or "<form" in body.lower()
-                    or "hx-" in body.lower()
-                    or "<script" in body.lower()
-                ):
-                    html_eps, _ = extract_from_html(body, source_url=url)
-                    discovered_eps = html_eps
-                elif "<form" in body.lower() or "hx-" in body.lower():
-                    html_eps, _ = extract_from_html(body, source_url=url)
-                    discovered_eps = html_eps
-                elif "fetch(" in body or "axios." in body or "function(" in body:
-                    discovered_eps = extract_from_js(body, source_url=url)
+                # Construct full absolute URL
+                if ep_path.startswith(("http://", "https://")):
+                    full_ep_url = ep_path
+                else:
+                    base_join = url or target
+                    full_ep_url = urljoin(base_join, ep_path)
 
-                for ep in discovered_eps:
-                    ep_path = ep.path
-                    if is_noise(ep_path) or is_static_asset(ep_path):
-                        continue
+                ep_cat = classify_crawl_endpoint(full_ep_url)
+                if ep.context in ("htmx", "form", "fetch", "axios", "xhr", "ajax"):
+                    ep_cat = "api_interesting"
 
-                    # Construct full absolute URL
-                    if ep_path.startswith(("http://", "https://")):
-                        full_ep_url = ep_path
-                    else:
-                        base_join = url or target
-                        full_ep_url = urljoin(base_join, ep_path)
-
-                    ep_cat = classify_crawl_endpoint(full_ep_url)
-                    if ep.context in ("htmx", "form", "fetch", "axios", "xhr", "ajax"):
-                        ep_cat = "api_interesting"
-
-                    register_item(
-                        url_val=full_ep_url,
-                        path_val=ep_path,
-                        method_val=ep.method,
-                        cat_val=ep_cat,
-                        source_val=url,
-                        tag_val=ep.tag or ep.context,
-                        params_val=ep.params,
-                        hidden_val=ep.hidden_params,
-                        ctx_val=ep.context,
-                        raw_val={"extracted": True, "context": ep.context},
-                    )
+                register_item(
+                    url_val=full_ep_url,
+                    path_val=ep_path,
+                    method_val=ep.method,
+                    cat_val=ep_cat,
+                    source_val=url,
+                    tag_val=ep.tag or ep.context,
+                    params_val=ep.params,
+                    hidden_val=ep.hidden_params,
+                    ctx_val=ep.context,
+                    raw_val={"extracted": True, "context": ep.context},
+                )
 
     total = len(js_items) + len(api_items) + len(standard_items)
 

@@ -1,9 +1,10 @@
 """Parser for ProjectDiscovery Nuclei JSONL output with deduplication and severity ranking."""
 
-import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+from recon.parsers.jsonl_utils import iter_jsonl_records
 
 SEVERITY_ORDER = {
     "critical": 1,
@@ -17,6 +18,7 @@ SEVERITY_ORDER = {
 
 class VulnItem(BaseModel):
     """Normalized entry for a detected vulnerability or misconfiguration."""
+    model_config = ConfigDict(extra="ignore")
 
     template_id: str
     name: str
@@ -38,6 +40,7 @@ class VulnItem(BaseModel):
 
 class VulnReport(BaseModel):
     """Aggregated vulnerability scanning report."""
+    model_config = ConfigDict(extra="ignore")
 
     target: str
     total_findings: int = 0
@@ -108,79 +111,76 @@ def parse_vuln_output(
         "info": 0,
     }
 
-    with open(raw_file, "r", encoding="utf-8", errors="ignore") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
+    for _, data in iter_jsonl_records(raw_file):
+        template_id = data.get("template-id") or data.get("templateID") or data.get("template") or ""
+        if not template_id:
+            continue
 
-            try:
-                data = json.loads(line)
-            except json.JSONDecodeError:
-                continue
+        info = data.get("info")
+        info = info if isinstance(info, dict) else {}
+        name = str(info.get("name") or template_id)
+        severity = str(info.get("severity") or "unknown").strip().lower()
+        matched_at = str(data.get("matched-at") or data.get("matched") or data.get("url") or data.get("host") or "")
 
-            template_id = data.get("template-id") or data.get("templateID") or data.get("template") or ""
-            if not template_id:
-                continue
+        # Deduplication key: (template_id, matched_at)
+        dedup_key = (template_id, matched_at)
+        if dedup_key in items_map:
+            continue
 
-            info = data.get("info") or {}
-            name = info.get("name") or template_id
-            severity = str(info.get("severity") or "unknown").strip().lower()
-            matched_at = data.get("matched-at") or data.get("matched") or data.get("url") or data.get("host") or ""
+        metadata = info.get("metadata")
+        metadata = metadata if isinstance(metadata, dict) else {}
+        classification = info.get("classification")
+        classification = classification if isinstance(classification, dict) else {}
+        cve_id = normalize_cve(classification, metadata)
+        cvss_score = normalize_cvss(classification)
 
-            # Deduplication key: (template_id, matched_at)
-            dedup_key = (template_id, matched_at)
-            if dedup_key in items_map:
-                continue
+        # References
+        ref_raw = info.get("reference") or []
+        if isinstance(ref_raw, str):
+            references = [ref_raw.strip()]
+        elif isinstance(ref_raw, list):
+            references = [str(r).strip() for r in ref_raw if r]
+        else:
+            references = []
 
-            metadata = info.get("metadata") or {}
-            classification = info.get("classification") or {}
-            cve_id = normalize_cve(classification, metadata)
-            cvss_score = normalize_cvss(classification)
+        # Tags
+        tags_raw = info.get("tags") or []
+        if isinstance(tags_raw, str):
+            tags = [t.strip() for t in tags_raw.split(",") if t.strip()]
+        elif isinstance(tags_raw, list):
+            tags = [str(t).strip() for t in tags_raw if t]
+        else:
+            tags = []
 
-            # References
-            ref_raw = info.get("reference") or []
-            if isinstance(ref_raw, str):
-                references = [ref_raw.strip()]
-            elif isinstance(ref_raw, list):
-                references = [str(r).strip() for r in ref_raw if r]
-            else:
-                references = []
+        # Extracted results
+        ext_raw = data.get("extracted-results") or []
+        if isinstance(ext_raw, str):
+            ext_results = [ext_raw]
+        elif isinstance(ext_raw, list):
+            ext_results = [str(e) for e in ext_raw if e is not None]
+        else:
+            ext_results = []
 
-            # Tags
-            tags_raw = info.get("tags") or []
-            if isinstance(tags_raw, str):
-                tags = [t.strip() for t in tags_raw.split(",") if t.strip()]
-            elif isinstance(tags_raw, list):
-                tags = [str(t).strip() for t in tags_raw if t]
-            else:
-                tags = []
+        item = VulnItem(
+            template_id=template_id,
+            name=name,
+            severity=severity,
+            matched_at=matched_at,
+            description=info.get("description"),
+            cve_id=cve_id,
+            cvss_score=cvss_score,
+            curl_command=data.get("curl-command"),
+            extracted_results=ext_results,
+            tags=tags,
+            reference=references,
+            raw=data,
+        )
 
-            # Extracted results
-            ext_results = data.get("extracted-results") or []
-            if isinstance(ext_results, str):
-                ext_results = [ext_results]
-
-            item = VulnItem(
-                template_id=template_id,
-                name=name,
-                severity=severity,
-                matched_at=matched_at,
-                description=info.get("description"),
-                cve_id=cve_id,
-                cvss_score=cvss_score,
-                curl_command=data.get("curl-command"),
-                extracted_results=ext_results,
-                tags=tags,
-                reference=references,
-                raw=data,
-            )
-
-            items_map[dedup_key] = item
-            if severity in severity_counts:
-                severity_counts[severity] += 1
-            else:
-                severity_counts[severity] = 1
+        items_map[dedup_key] = item
+        if severity in severity_counts:
+            severity_counts[severity] += 1
+        else:
+            severity_counts[severity] = 1
 
     # Requirement 3: Sort findings by severity priority: Critical -> High -> Medium -> Low -> Info
     sorted_items = sorted(

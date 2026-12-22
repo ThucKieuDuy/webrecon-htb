@@ -1,13 +1,19 @@
 """Port scanning module using Nmap (Step 0 in pipeline)."""
 
+import logging
 import re
 from pathlib import Path
 from typing import List, Optional
 from urllib.parse import urlparse
 
+from rich.console import Console
+
 from recon.config import ProfileConfig
 from recon.core.runner import CommandRunner, RunnerResult
 from recon.core.target import TargetWorkspace
+
+logger = logging.getLogger(__name__)
+console = Console()
 
 
 def extract_host_from_target(target: str) -> str:
@@ -48,11 +54,13 @@ class PortscanModule:
         timing = (nmap_cfg.timing if nmap_cfg else 4) or 4
         cmd.append(f"-T{timing}")
 
-        # Extra flags (e.g., -Pn, -n)
+        # Extra flags (e.g., -Pn, -n); ensure -Pn is included for firewalled/lab hosts
         if nmap_cfg and nmap_cfg.extra_flags:
             for flag in nmap_cfg.extra_flags:
                 if flag not in cmd:
                     cmd.append(flag)
+            if "-Pn" not in cmd:
+                cmd.append("-Pn")
         else:
             cmd.extend(["-Pn", "-n"])
 
@@ -82,17 +90,26 @@ class PortscanModule:
         """
         host = extract_host_from_target(target)
         raw_xml_file.parent.mkdir(parents=True, exist_ok=True)
+        raw_xml_file.unlink(missing_ok=True)
 
         cmd = self.build_command(host=host, raw_xml_file=raw_xml_file)
 
         nmap_cfg = self.profile.nmap
         timeout = (nmap_cfg.timeout if (nmap_cfg and nmap_cfg.timeout) else 300)
 
-        CommandRunner.run(
+        res: RunnerResult = CommandRunner.run(
             cmd=cmd,
             timeout=timeout,
             verbose=verbose,
         )
+        if res.returncode != 0:
+            err_tail = (res.stderr or "").strip().splitlines()[-1:]
+            logger.warning("Nmap trả về mã lỗi %s: %s", res.returncode, err_tail[0] if err_tail else "")
+            console.print(
+                f"[yellow]⚠️ Nmap thoát với mã {res.returncode}"
+                + (f": {err_tail[0]}" if err_tail else "")
+                + "[/yellow]"
+            )
 
         if not raw_xml_file.is_file():
             raw_xml_file.touch()

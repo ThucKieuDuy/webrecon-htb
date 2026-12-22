@@ -204,7 +204,7 @@ class TestCumulativeReportingAllFivePhases(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             base_dir = Path(tmp_dir)
             ws = setup_target_workspace(base_dir, "http://target.htb")
-            reporter = ReportGenerator(ws, profile_name="htb")
+            reporter = ReportGenerator(ws)
 
             # 1. Save Phase 2: Fingerprint
             fp_item = FingerprintItem(

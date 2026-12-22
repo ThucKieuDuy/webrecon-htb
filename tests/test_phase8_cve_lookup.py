@@ -142,129 +142,50 @@ class TestComponentExtraction(unittest.TestCase):
         self.assertEqual(comp_map["bootstrap"].version, "4.5.0")
 
 
-class TestCVELookupModuleAPIs(unittest.TestCase):
-    """Test NVD API v2 and OSV.dev querying with mocked network responses."""
+class TestCVELookupModuleLocalSearchSploit(unittest.TestCase):
+    """Test offline SearchSploit querying with mocked subprocess output."""
 
     def setUp(self):
         self.profile = ProfileConfig(
-            cve=CVELookupConfig(
-                enabled=True,
-                severity=["high", "critical"],
-                timeout=10,
-                delay_with_key=0.01,
-                delay_without_key=0.01,
-            )
+            cve=CVELookupConfig(enabled=True, timeout=10)
         )
         self.module = CVELookupModule(self.profile)
 
-    @patch("urllib.request.urlopen")
-    def test_query_nvd_success(self, mock_urlopen):
-        # Mock NVD API response
-        nvd_response_data = {
-            "totalResults": 1,
-            "vulnerabilities": [
-                {
-                    "cve": {
-                        "id": "CVE-2021-41773",
-                        "descriptions": [
-                            {"lang": "en", "value": "A flaw was found in path normalization in Apache HTTP Server 2.4.49."}
-                        ],
-                        "metrics": {
-                            "cvssMetricV31": [
-                                {
-                                    "cvssData": {
-                                        "version": "3.1",
-                                        "baseScore": 7.5,
-                                        "baseSeverity": "HIGH",
-                                    }
-                                }
-                            ]
-                        },
-                        "references": [{"url": "https://httpd.apache.org/security/vulnerabilities_24.html"}],
+    @patch("shutil.which", return_value="/usr/local/bin/searchsploit")
+    @patch("subprocess.run")
+    def test_query_searchsploit_component_success(self, mock_subproc, _mock_which):
+        mock_proc = MagicMock()
+        mock_proc.returncode = 0
+        mock_proc.stdout = json.dumps(
+            {
+                "RESULTS_EXPLOIT": [
+                    {
+                        "Title": "Apache HTTP Server 2.4.49 - Path Traversal & RCE",
+                        "EDB-ID": "50383",
+                        "Codes": "CVE-2021-41773",
+                        "Path": "/usr/share/exploitdb/exploits/multiple/remote/50383.sh",
                     }
-                }
-            ],
-        }
-
-        mock_resp = MagicMock()
-        mock_resp.read.return_value = json.dumps(nvd_response_data).encode("utf-8")
-        mock_resp.__enter__.return_value = mock_resp
-        mock_urlopen.return_value = mock_resp
-
-        items = self.module.query_nvd(
-            cpe23="cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*",
-            comp_name="Apache httpd",
-            version="2.4.49",
+                ]
+            }
         )
+        mock_subproc.return_value = mock_proc
+
+        items = self.module.query_searchsploit_component(comp_name="Apache httpd", version="2.4.49")
 
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0].cve_id, "CVE-2021-41773")
-        self.assertEqual(items[0].severity, "HIGH")
-        self.assertEqual(items[0].cvss_score, 7.5)
-        self.assertEqual(items[0].source_api, "NVD")
-        self.assertIn("path normalization", items[0].summary)
+        self.assertEqual(items[0].source_api, "SearchSploit")
+        self.assertEqual(items[0].exploits[0].edb_id, "50383")
+        self.assertIn("50383.sh", items[0].exploits[0].path)
 
-    @patch("urllib.request.urlopen")
-    def test_query_nvd_rate_limit_and_error_handling(self, mock_urlopen):
-        # Mock HTTP 429 Rate Limit
-        mock_urlopen.side_effect = urllib.error.HTTPError(
-            url="https://services.nvd.nist.gov",
-            code=429,
-            msg="Too Many Requests",
-            hdrs={},
-            fp=io.BytesIO(b"Rate limit exceeded"),
-        )
-
-        # Ensure no exception is raised and empty list returned
-        items = self.module.query_nvd(
-            cpe23="cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*",
-            comp_name="Apache httpd",
-            version="2.4.49",
-        )
+    @patch("shutil.which", return_value=None)
+    def test_query_searchsploit_when_not_installed_returns_empty(self, _mock_which):
+        items = self.module.query_searchsploit_component(comp_name="Apache httpd", version="2.4.49")
         self.assertEqual(items, [])
-
-    @patch("urllib.request.urlopen")
-    def test_query_osv_success(self, mock_urlopen):
-        # Mock OSV.dev response
-        osv_response_data = {
-            "vulns": [
-                {
-                    "id": "GHSA-jpcq-cgw6-v4j6",
-                    "summary": "Prototype Pollution in jQuery",
-                    "details": "All versions of package jQuery are vulnerable to Prototype Pollution.",
-                    "aliases": ["CVE-2020-11022"],
-                    "database_specific": {"severity": "HIGH"},
-                    "references": [{"url": "https://nvd.nist.gov/vuln/detail/CVE-2020-11022"}],
-                }
-            ]
-        }
-
-        mock_resp = MagicMock()
-        mock_resp.read.return_value = json.dumps(osv_response_data).encode("utf-8")
-        mock_resp.__enter__.return_value = mock_resp
-        mock_urlopen.return_value = mock_resp
-
-        items = self.module.query_osv(package_name="jquery", version="3.3.1")
-
-        self.assertEqual(len(items), 1)
-        self.assertEqual(items[0].cve_id, "CVE-2020-11022")
-        self.assertEqual(items[0].severity, "HIGH")
-        self.assertEqual(items[0].component, "jquery")
-        self.assertEqual(items[0].source_api, "OSV")
-
-    def test_nvd_rate_limit_delay(self):
-        # Test delay mechanism with mock sleep
-        self.profile.cve.delay_without_key = 0.05
-        self.profile.cve.nvd_api_key = None
-
-        with patch("time.sleep") as mock_sleep:
-            self.module._last_nvd_time = time.time()
-            self.module._apply_nvd_rate_limit()
-            mock_sleep.assert_called()
 
 
 class TestCVELookupIntegration(unittest.TestCase):
-    """Test full run method and Markdown report generator integration."""
+    """Test full offline SearchSploit run and Markdown report generator integration."""
 
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
@@ -279,22 +200,16 @@ class TestCVELookupIntegration(unittest.TestCase):
         self.workspace.raw_dir.mkdir(parents=True, exist_ok=True)
 
         self.profile = ProfileConfig(
-            cve=CVELookupConfig(
-                enabled=True,
-                severity=["high", "critical"],
-                delay_with_key=0.001,
-                delay_without_key=0.001,
-            )
+            cve=CVELookupConfig(enabled=True, timeout=10)
         )
         self.module = CVELookupModule(self.profile)
 
     def tearDown(self):
         self.temp_dir.cleanup()
 
-    @patch("recon.modules.cve_lookup.CVELookupModule.query_nvd")
-    @patch("recon.modules.cve_lookup.CVELookupModule.query_osv")
-    def test_run_cve_lookup_and_report_generation(self, mock_osv, mock_nvd):
-        # Setup mock nmap.json
+    @patch("shutil.which", return_value="/usr/local/bin/searchsploit")
+    @patch("subprocess.run")
+    def test_run_local_searchsploit_and_report_generation(self, mock_subproc, _mock_which):
         nmap_data = {
             "target": "example.htb",
             "ports": [
@@ -311,78 +226,47 @@ class TestCVELookupIntegration(unittest.TestCase):
         }
         (self.workspace_path / "nmap.json").write_text(json.dumps(nmap_data), encoding="utf-8")
 
-        # Setup mock crawl.json
-        crawl_data = {
-            "javascript_files": [
-                {"path": "/js/jquery-3.3.1.min.js", "url": "http://example.htb/js/jquery-3.3.1.min.js"}
-            ]
-        }
-        (self.workspace_path / "crawl.json").write_text(json.dumps(crawl_data), encoding="utf-8")
+        mock_proc = MagicMock()
+        mock_proc.returncode = 0
+        mock_proc.stdout = json.dumps(
+            {
+                "RESULTS_EXPLOIT": [
+                    {
+                        "Title": "Apache HTTP Server 2.4.49 - Path Traversal",
+                        "EDB-ID": "50383",
+                        "Codes": "CVE-2021-41773",
+                        "Path": "/usr/share/exploitdb/exploits/multiple/remote/50383.sh",
+                    }
+                ]
+            }
+        )
+        mock_subproc.return_value = mock_proc
 
-        # Mock API responses
-        mock_nvd.return_value = [
-            CVEItem(
-                cve_id="CVE-2021-41773",
-                cvss_score=7.5,
-                severity="HIGH",
-                component="Apache httpd",
-                version="2.4.49",
-                summary="Path Traversal in Apache HTTP Server 2.4.49",
-                source_api="NVD",
-            ),
-            CVEItem(
-                cve_id="CVE-2021-42013",
-                cvss_score=9.8,
-                severity="CRITICAL",
-                component="Apache httpd",
-                version="2.4.49",
-                summary="RCE in Apache HTTP Server 2.4.49",
-                source_api="NVD",
-            ),
-        ]
-
-        mock_osv.return_value = [
-            CVEItem(
-                cve_id="CVE-2020-11022",
-                cvss_score=6.5,
-                severity="MEDIUM",  # Will be filtered out since profile is high, critical
-                component="jquery",
-                version="3.3.1",
-                summary="Prototype pollution in jQuery",
-                source_api="OSV",
-            )
-        ]
-
-        # Execute run
         cve_json_file, cve_report = self.module.run(self.workspace)
 
-        # Assertions on JSON and report
         self.assertTrue(cve_json_file.is_file())
-        self.assertEqual(cve_report.total_components_checked, 2)
-        # Medium should be filtered out by default severity filter (high, critical)
-        self.assertEqual(cve_report.total_cves, 2)
-        self.assertEqual(len(cve_report.critical_items), 1)
-        self.assertEqual(len(cve_report.high_items), 1)
-        self.assertEqual(len(cve_report.medium_items), 0)
+        self.assertEqual(cve_report.total_components_checked, 1)
+        self.assertEqual(cve_report.total_cves, 1)
+        self.assertEqual(cve_report.items[0].cve_id, "CVE-2021-41773")
+        self.assertEqual(cve_report.items[0].exploits[0].edb_id, "50383")
 
-        # First item should be CRITICAL (sorted by priority)
-        self.assertEqual(cve_report.items[0].severity, "CRITICAL")
-        self.assertEqual(cve_report.items[0].cve_id, "CVE-2021-42013")
-
-        # Generate cumulative Markdown report
-        generator = ReportGenerator(self.workspace, profile_name="htb")
+        generator = ReportGenerator(self.workspace)
         report_path = generator.generate(cve_report=cve_report)
-
         report_md = report_path.read_text(encoding="utf-8")
 
-        # Verify Backporting Warning Alert
-        self.assertIn("7. Potential CVEs (Version-Based — Cần xác minh thủ công)", report_md)
-        self.assertIn("Rủi ro Backporting (Debian / Ubuntu / RHEL)", report_md)
-        self.assertIn("CVE-2021-42013", report_md)
+        self.assertIn("Local Exploit-DB Matches (SearchSploit)", report_md)
         self.assertIn("CVE-2021-41773", report_md)
+        self.assertIn("EDB-50383", report_md)
         self.assertIn("cve.json", report_md)
-        self.assertIn("Executive Summary", report_md)
-        self.assertIn("Potential CVEs", report_md)
+
+        saved_json = json.loads(cve_json_file.read_text(encoding="utf-8"))
+        self.assertEqual(saved_json["items"][0]["exploits"][0]["edb_id"], "50383")
+        self.assertIn("50383.sh", report_md)
+
+    @patch("shutil.which", return_value=None)
+    def test_searchsploit_skipped_when_missing(self, mock_which):
+        entries = self.module.query_searchsploit("CVE-2021-41773")
+        self.assertEqual(entries, [])
 
 
 if __name__ == "__main__":

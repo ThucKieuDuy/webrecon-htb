@@ -1,12 +1,11 @@
-"""Quick HTTP & Configuration Checks module using pure Python standard library.
+"""Quick HTTP Checks module using pure Python standard library.
 
 Performs:
-1. Security Headers Audit (CSP, HSTS, X-Frame-Options, etc.).
-2. HTTP Methods (OPTIONS/Allow) & CORS misconfiguration check.
-3. Metadata & Sensitive paths probe with Anti Soft-404 detection.
+1. HTTP Methods (OPTIONS/Allow) & CORS misconfiguration check.
+2. Metadata & Sensitive paths probe with Anti Soft-404 detection.
+3. Auth header merging & session verification helpers.
 """
 
-import json
 import secrets
 import ssl
 import urllib.error
@@ -18,25 +17,16 @@ from typing import Dict, List, Optional, Tuple
 from rich.console import Console
 
 from recon.config import ProfileConfig
+from recon.core.proxy import build_urllib_opener, build_urllib_ssl_context
 from recon.core.target import TargetWorkspace
 from recon.parsers.http_checks import (
     CORSCheck,
     HTTPChecksReport,
     HTTPMethodCheck,
     InterestingPathCheck,
-    SecurityHeaderCheck,
 )
 
 console = Console()
-
-SECURITY_HEADERS_SPECS = [
-    ("Content-Security-Policy", "Restricts resource loading to mitigate XSS and data injection."),
-    ("Strict-Transport-Security", "Enforces encrypted HTTPS connections (HSTS)."),
-    ("X-Frame-Options", "Mitigates Clickjacking attacks by controlling frame rendering."),
-    ("X-Content-Type-Options", "Prevents MIME-type sniffing (should be 'nosniff')."),
-    ("Referrer-Policy", "Controls referrer information sent in HTTP requests."),
-    ("Permissions-Policy", "Controls access to browser features and APIs (camera, geolocation, etc.)."),
-]
 
 RISKY_HTTP_METHODS = {"PUT", "DELETE", "TRACE", "CONNECT"}
 
@@ -49,6 +39,117 @@ def normalize_target_url(target: str) -> str:
     return raw
 
 
+def build_auth_headers(
+    headers: Optional[List[str]] = None,
+    cookie: Optional[str] = None,
+    auth_header: Optional[str] = None,
+) -> List[str]:
+    """Merge --header, --cookie, and --auth-header into a unified list of 'Name: Value' strings."""
+    merged: List[str] = list(headers or [])
+
+    if cookie and cookie.strip():
+        c_val = cookie.strip()
+        if c_val.lower().startswith("cookie:"):
+            c_val = c_val.split(":", 1)[1].strip()
+        if c_val:
+            merged.append(f"Cookie: {c_val}")
+
+    if auth_header and auth_header.strip():
+        ah = auth_header.strip()
+        if ":" in ah and not ah.lower().startswith(("bearer ", "basic ", "token ", "digest ")):
+            merged.append(ah)
+        else:
+            merged.append(f"Authorization: {ah}")
+
+    return merged
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Prevent automatic redirect following so 30x Location headers can be inspected."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def verify_auth_session(
+    target_url: str,
+    headers: Dict[str, str],
+    timeout: int = 10,
+    insecure: bool = True,
+    proxy: Optional[str] = None,
+) -> Dict[str, Optional[object]]:
+    """Probe target with provided auth headers to warn if session/token appears expired (401 or /login redirect)."""
+    has_auth = any(k.lower() in ("cookie", "authorization") for k in headers.keys())
+    if not has_auth:
+        return {
+            "checked": False,
+            "valid": True,
+            "status_code": None,
+            "redirect_location": None,
+            "warning": None,
+        }
+
+    clean_url = normalize_target_url(target_url)
+    ctx = build_urllib_ssl_context(insecure=insecure, proxy=proxy)
+
+    handlers = [
+        _NoRedirectHandler(),
+        urllib.request.HTTPSHandler(context=ctx),
+    ]
+    if proxy:
+        handlers.insert(1, urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+
+    opener = urllib.request.build_opener(*handlers)
+    req = urllib.request.Request(clean_url, headers=headers, method="GET")
+
+    status_code: Optional[int] = None
+    location: Optional[str] = None
+
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            status_code = resp.status
+            location = resp.headers.get("Location")
+    except urllib.error.HTTPError as e:
+        status_code = e.code
+        location = e.headers.get("Location") if e.headers else None
+    except Exception:
+        return {
+            "checked": True,
+            "valid": True,
+            "status_code": None,
+            "redirect_location": None,
+            "warning": None,
+        }
+
+    if status_code == 401:
+        return {
+            "checked": True,
+            "valid": False,
+            "status_code": status_code,
+            "redirect_location": location,
+            "warning": "HTTP 401 Unauthorized — Session/Token xác thực có thể đã hết hạn hoặc không hợp lệ!",
+        }
+
+    if status_code in (301, 302, 303, 307, 308) and location:
+        loc_path = urllib.parse.urlparse(location).path.lower()
+        if any(tok in loc_path for tok in ("/login", "/signin", "/sign-in", "/auth")):
+            return {
+                "checked": True,
+                "valid": False,
+                "status_code": status_code,
+                "redirect_location": location,
+                "warning": f"HTTP {status_code} chuyển hướng về '{location}' — Session/Cookie có thể đã hết hạn!",
+            }
+
+    return {
+        "checked": True,
+        "valid": True,
+        "status_code": status_code,
+        "redirect_location": location,
+        "warning": None,
+    }
+
+
 class HTTPChecksModule:
     """Lightweight pure-Python HTTP and configuration assessor."""
 
@@ -56,73 +157,22 @@ class HTTPChecksModule:
         self.profile = profile
         self.config = profile.http_checks
 
-    def _get_ssl_context(self, insecure: bool) -> ssl.SSLContext:
+    def _get_ssl_context(self, insecure: bool, proxy: Optional[str] = None) -> ssl.SSLContext:
         """Create SSL context with optional certificate verification bypass."""
-        ctx = ssl.create_default_context()
-        if insecure:
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE
-        return ctx
+        return build_urllib_ssl_context(insecure=insecure, proxy=proxy)
 
-    def audit_security_headers(
-        self,
-        target_url: str,
-        headers: Dict[str, str],
+    @staticmethod
+    def _open_request(
+        req: urllib.request.Request,
         timeout: int,
         ssl_ctx: ssl.SSLContext,
-    ) -> List[SecurityHeaderCheck]:
-        """Audit the presence and strength of standard security headers."""
-        results: List[SecurityHeaderCheck] = []
-        req = urllib.request.Request(target_url, headers=headers, method="GET")
-
-        resp_headers: Dict[str, str] = {}
-        try:
-            with urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx) as resp:
-                resp_headers = {k.lower(): v for k, v in resp.headers.items()}
-        except urllib.error.HTTPError as e:
-            resp_headers = {k.lower(): v for k, v in e.headers.items()}
-        except Exception:
-            pass
-
-        is_https = target_url.lower().startswith("https://")
-
-        for h_name, h_desc in SECURITY_HEADERS_SPECS:
-            lower_name = h_name.lower()
-            val = resp_headers.get(lower_name)
-
-            if val is not None:
-                status = "PRESENT"
-                # Check for weak configuration
-                if h_name == "Content-Security-Policy" and ("unsafe-inline" in val or "unsafe-eval" in val):
-                    status = "WEAK"
-                elif h_name == "Strict-Transport-Security" and "max-age=0" in val:
-                    status = "WEAK"
-                elif h_name == "X-Content-Type-Options" and "nosniff" not in val.lower():
-                    status = "WEAK"
-
-                results.append(
-                    SecurityHeaderCheck(
-                        name=h_name,
-                        status=status,
-                        value=val,
-                        description=h_desc,
-                    )
-                )
-            else:
-                # If target is HTTP, missing HSTS is expected/noted
-                if h_name == "Strict-Transport-Security" and not is_https:
-                    continue
-
-                results.append(
-                    SecurityHeaderCheck(
-                        name=h_name,
-                        status="MISSING",
-                        value=None,
-                        description=h_desc,
-                    )
-                )
-
-        return results
+        proxy: Optional[str] = None,
+    ):
+        """Open HTTP request using proxy opener when proxy is set, else standard urlopen."""
+        if proxy:
+            opener = build_urllib_opener(proxy=proxy, insecure=True)
+            return opener.open(req, timeout=timeout)
+        return urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx)
 
     def check_http_methods(
         self,
@@ -130,6 +180,7 @@ class HTTPChecksModule:
         headers: Dict[str, str],
         timeout: int,
         ssl_ctx: ssl.SSLContext,
+        proxy: Optional[str] = None,
     ) -> HTTPMethodCheck:
         """Probe OPTIONS method and inspect Allow / Access-Control-Allow-Methods headers."""
         req = urllib.request.Request(target_url, headers=headers, method="OPTIONS")
@@ -137,7 +188,7 @@ class HTTPChecksModule:
         allowed_methods: List[str] = []
 
         try:
-            with urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx) as resp:
+            with self._open_request(req, timeout=timeout, ssl_ctx=ssl_ctx, proxy=proxy) as resp:
                 allow_header = resp.headers.get("Allow") or resp.headers.get("Access-Control-Allow-Methods")
         except urllib.error.HTTPError as e:
             allow_header = e.headers.get("Allow") or e.headers.get("Access-Control-Allow-Methods")
@@ -162,6 +213,7 @@ class HTTPChecksModule:
         headers: Dict[str, str],
         timeout: int,
         ssl_ctx: ssl.SSLContext,
+        proxy: Optional[str] = None,
     ) -> CORSCheck:
         """Test CORS reflection and credentials permissions using an external origin."""
         test_origin = "https://example.com"
@@ -176,7 +228,7 @@ class HTTPChecksModule:
         details = ""
 
         try:
-            with urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx) as resp:
+            with self._open_request(req, timeout=timeout, ssl_ctx=ssl_ctx, proxy=proxy) as resp:
                 acao = resp.headers.get("Access-Control-Allow-Origin")
                 acac = resp.headers.get("Access-Control-Allow-Credentials")
         except urllib.error.HTTPError as e:
@@ -213,6 +265,7 @@ class HTTPChecksModule:
         headers: Dict[str, str],
         timeout: int,
         ssl_ctx: ssl.SSLContext,
+        proxy: Optional[str] = None,
     ) -> List[InterestingPathCheck]:
         """Probe standard sensitive metadata files with anti soft-404 verification."""
         results: List[InterestingPathCheck] = []
@@ -226,7 +279,7 @@ class HTTPChecksModule:
 
         try:
             req_base = urllib.request.Request(baseline_url, headers=headers, method="GET")
-            with urllib.request.urlopen(req_base, timeout=timeout, context=ssl_ctx) as resp:
+            with self._open_request(req_base, timeout=timeout, ssl_ctx=ssl_ctx, proxy=proxy) as resp:
                 baseline_status = resp.status
                 body = resp.read()
                 baseline_length = len(body)
@@ -263,7 +316,7 @@ class HTTPChecksModule:
 
             try:
                 req = urllib.request.Request(test_url, headers=headers, method="GET")
-                with urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx) as resp:
+                with self._open_request(req, timeout=timeout, ssl_ctx=ssl_ctx, proxy=proxy) as resp:
                     status_code = resp.status
                     body_bytes = resp.read(2048)  # Read initial chunk for snippet
             except urllib.error.HTTPError as e:
@@ -309,13 +362,15 @@ class HTTPChecksModule:
         target_url: str,
         custom_headers: Optional[Dict[str, str]] = None,
         verbose: bool = False,
+        proxy: Optional[str] = None,
     ) -> Tuple[Path, HTTPChecksReport]:
         """Execute full suite of Quick HTTP & Configuration Checks."""
         clean_url = normalize_target_url(target_url)
 
+        effective_proxy = proxy if proxy is not None else (self.profile.general.proxy if self.profile.general else None)
         timeout = self.config.timeout if self.config else 10
-        insecure = self.config.insecure if self.config else True
-        ssl_ctx = self._get_ssl_context(insecure=insecure)
+        insecure = (self.config.insecure if self.config else True) or bool(effective_proxy)
+        ssl_ctx = self._get_ssl_context(insecure=insecure, proxy=effective_proxy)
 
         headers: Dict[str, str] = {
             "User-Agent": "WebRecon/1.1 (Security Assessment)",
@@ -327,21 +382,16 @@ class HTTPChecksModule:
             headers.update(custom_headers)
 
         if verbose:
-            console.print(f"[dim]Running Security Headers Audit for {clean_url}...[/dim]")
-        sec_headers = self.audit_security_headers(clean_url, headers, timeout, ssl_ctx)
-
-        if verbose:
             console.print(f"[dim]Running HTTP Methods & CORS check for {clean_url}...[/dim]")
-        method_check = self.check_http_methods(clean_url, headers, timeout, ssl_ctx)
-        cors_check = self.check_cors(clean_url, headers, timeout, ssl_ctx)
+        method_check = self.check_http_methods(clean_url, headers, timeout, ssl_ctx, proxy=effective_proxy)
+        cors_check = self.check_cors(clean_url, headers, timeout, ssl_ctx, proxy=effective_proxy)
 
         if verbose:
             console.print(f"[dim]Probing common metadata paths with Anti Soft-404...[/dim]")
-        path_checks = self.check_interesting_paths(clean_url, headers, timeout, ssl_ctx)
+        path_checks = self.check_interesting_paths(clean_url, headers, timeout, ssl_ctx, proxy=effective_proxy)
 
         report = HTTPChecksReport(
             target=clean_url,
-            security_headers=sec_headers,
             methods=method_check,
             cors=cors_check,
             interesting_paths=path_checks,

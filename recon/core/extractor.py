@@ -103,10 +103,52 @@ class ExtractedEndpoint:
         return f"<ExtractedEndpoint {self.method} {self.path} ({self.context})>"
 
 
+_JS_GARBAGE_TOKENS = (
+    "+",
+    "%22",
+    "%5c",
+    "window.location",
+    "document.location",
+    "this.",
+    '""',
+    '\\"',
+    "\\",
+)
+_SIMPLE_PLACEHOLDER_RE = re.compile(r"<([a-zA-Z_][a-zA-Z0-9_]*)>")
+
+
+def is_garbage_js_url(path_or_url: str, allow_simple_placeholders: bool = False) -> bool:
+    """Return True if a URL/path contains JS expression artifacts or invalid placeholders."""
+    raw = (path_or_url or "").strip()
+    if not raw:
+        return True
+
+    low = raw.lower()
+    if any(tok in low for tok in _JS_GARBAGE_TOKENS):
+        return True
+
+    if "<" in raw or ">" in raw:
+        if not allow_simple_placeholders:
+            return True
+        # Reject root-level placeholder like /<window.location.host> or /<var>
+        path_only = urlparse(raw).path if "://" in raw else raw.split("?", 1)[0]
+        if path_only.startswith("/<"):
+            return True
+        # Every angle-bracket token must be a simple identifier <varName>
+        stripped = _SIMPLE_PLACEHOLDER_RE.sub("", raw)
+        if "<" in stripped or ">" in stripped:
+            return True
+
+    return False
+
+
 def is_noise(path: str) -> bool:
     """Check if a matched string is noise (MIME type, date, static asset, invalid path)."""
     p = path.strip()
     if not p:
+        return True
+
+    if is_garbage_js_url(p, allow_simple_placeholders=True):
         return True
 
     # Check MIME types

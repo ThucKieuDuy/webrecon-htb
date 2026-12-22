@@ -4,7 +4,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from recon.core.target import TargetWorkspace
 from recon.parsers.portscan import NmapReport
@@ -50,6 +50,7 @@ def cpe22_to_cpe23(cpe22: str, default_version: Optional[str] = None) -> Optiona
 
 class ExtractedComponent(BaseModel):
     """Normalized software or library component with detected version."""
+    model_config = ConfigDict(extra="ignore")
 
     component: str
     version: Optional[str] = None
@@ -59,8 +60,18 @@ class ExtractedComponent(BaseModel):
     details: Optional[str] = None
 
 
+class ExploitDBEntry(BaseModel):
+    """Reference to a local Exploit-DB / SearchSploit entry."""
+    model_config = ConfigDict(extra="ignore")
+
+    edb_id: str
+    title: str = ""
+    path: str = ""
+
+
 class CVEItem(BaseModel):
     """Normalized CVE finding correlated with a software component."""
+    model_config = ConfigDict(extra="ignore")
 
     cve_id: str
     cvss_score: Optional[float] = None
@@ -69,11 +80,13 @@ class CVEItem(BaseModel):
     version: Optional[str] = None
     summary: str = ""
     references: List[str] = Field(default_factory=list)
-    source_api: str = "NVD"  # 'NVD' or 'OSV'
+    exploits: List[ExploitDBEntry] = Field(default_factory=list)
+    source_api: str = "SearchSploit"
 
 
 class CVEReport(BaseModel):
     """Aggregated report of passive CVE correlation."""
+    model_config = ConfigDict(extra="ignore")
 
     target: str
     total_components_checked: int = 0
@@ -101,6 +114,18 @@ class CVEReport(BaseModel):
 JS_LIBRARY_REGEX = re.compile(
     r"(?:/|^)([a-zA-Z0-9_\-]+?)[.-]v?([0-9]+(?:\.[0-9]+)+(?:-[a-zA-Z0-9_.]*)?)(?:\.(?:min|bundle|production|development))*\.js$",
     re.IGNORECASE,
+)
+
+# High-value HTB web applications that should be extracted & searched on SearchSploit even without version
+HTB_NOTABLE_APPS = {
+    "FreePBX", "Grafana", "GitLab", "Jenkins", "Gitea", "WordPress", "Joomla",
+    "Drupal", "Moodle", "Nextcloud", "OwnCloud", "Roundcube", "phpMyAdmin",
+    "Zabbix", "Nagios", "Nagios XI", "Webmin", "Plesk", "Splunk", "Kibana",
+    "Metabase", "Keycloak", "ArgoCD", "Portainer",
+}
+_HTB_NOTABLE_APPS_LOW = {a.lower(): a for a in HTB_NOTABLE_APPS}
+_JS_QUERY_VERSION_RE = re.compile(
+    r"(?i)([a-zA-Z0-9_\-]+)\.js\?(?:[^#]*&)?(?:load_version|ver|version|v)=v?(\d+(?:\.\d+)+[a-zA-Z0-9_.\-]*)"
 )
 
 
@@ -154,8 +179,9 @@ def extract_components_from_workspace(workspace: TargetWorkspace) -> List[Extrac
         try:
             fp_data = json.loads(fp_file.read_text(encoding="utf-8"))
             tech_list = fp_data.get("all_technologies", [])
+            space_ver_re = re.compile(r"^(.+?)\s+v?(\d+(?:\.\d+)*[a-zA-Z0-9_\-\.]*)$")
             for t in tech_list:
-                # Look for Name:Version or Name/Version
+                # Look for Name:Version, Name/Version, or Name Version
                 if ":" in t:
                     parts = t.split(":", 1)
                     add_comp(parts[0], parts[1], None, "fingerprint")
@@ -163,8 +189,11 @@ def extract_components_from_workspace(workspace: TargetWorkspace) -> List[Extrac
                     parts = t.split("/", 1)
                     add_comp(parts[0], parts[1], None, "fingerprint")
                 else:
-                    # Generic technology without version
-                    pass
+                    m = space_ver_re.match(t.strip())
+                    if m:
+                        add_comp(m.group(1), m.group(2), None, "fingerprint")
+                    elif t.strip().lower() in _HTB_NOTABLE_APPS_LOW:
+                        add_comp(_HTB_NOTABLE_APPS_LOW[t.strip().lower()], None, None, "fingerprint")
         except Exception:
             pass
 
@@ -174,7 +203,14 @@ def extract_components_from_workspace(workspace: TargetWorkspace) -> List[Extrac
         try:
             crawl_data = json.loads(crawl_file.read_text(encoding="utf-8"))
             for js_item in crawl_data.get("javascript_files", []):
-                raw_url = js_item.get("path") or js_item.get("url") or ""
+                raw_url = js_item.get("url") or js_item.get("path") or ""
+                # Check query-versioned JS assets (e.g. FreePBX.js?load_version=16.0.40.7)
+                qm = _JS_QUERY_VERSION_RE.search(raw_url)
+                if qm:
+                    q_name, q_ver = qm.groups()
+                    canonical_name = _HTB_NOTABLE_APPS_LOW.get(q_name.lower(), q_name)
+                    add_comp(canonical_name, q_ver, None, "crawl_js", f"URL: {raw_url}")
+                    continue
                 # Strip query parameters
                 path_only = raw_url.split("?")[0].split("#")[0]
                 filename = path_only.split("/")[-1]

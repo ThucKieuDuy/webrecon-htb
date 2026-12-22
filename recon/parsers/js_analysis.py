@@ -1,11 +1,12 @@
 """Data models for JavaScript Static Analysis & Secret Extraction."""
 
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class JSEndpoint(BaseModel):
     """Hidden or internal API route discovered inside client-side JS or HTML."""
+    model_config = ConfigDict(extra="ignore")
 
     path: str
     source_file: str
@@ -18,15 +19,18 @@ class JSEndpoint(BaseModel):
 
 class JSSecret(BaseModel):
     """Potential sensitive credential, key, or token found via static regex matching."""
+    model_config = ConfigDict(extra="ignore")
 
     pattern_type: str
     masked_value: str
+    raw_value: Optional[str] = None
     source_file: str
     line_number: Optional[int] = None
 
 
 class EncodedFinding(BaseModel):
     """Record of an encoded, serialized, or high-entropy string discovered in HTML or JS."""
+    model_config = ConfigDict(extra="ignore")
 
     source_file: str
     line_number: Optional[int] = None
@@ -45,6 +49,7 @@ class EncodedFinding(BaseModel):
 
 class JSAnalysisReport(BaseModel):
     """Aggregated findings from client-side JavaScript bundle and HTML analysis."""
+    model_config = ConfigDict(extra="ignore")
 
     target: str
     total_files_analyzed: int = 0

@@ -16,15 +16,31 @@ class FingerprintModule:
     def __init__(self, profile: ProfileConfig):
         self.profile = profile
 
-    def build_command(self, target: str, raw_output_file: Path) -> List[str]:
-        """Construct verified httpx arguments based on profile settings."""
-        cmd: List[str] = [
-            "httpx",
-            "-u", target,
+    def build_command(
+        self,
+        target: str,
+        raw_output_file: Path,
+        targets_file: Optional[Path] = None,
+        proxy: Optional[str] = None,
+    ) -> List[str]:
+        """Construct verified httpx arguments based on profile settings.
+
+        Supports either a single target (-u) or a target list file (-l) for fallback port probing.
+        """
+        cmd: List[str] = ["httpx"]
+        if targets_file is not None:
+            cmd.extend(["-l", str(targets_file)])
+        else:
+            cmd.extend(["-u", target])
+            if target.strip().lower().startswith(("http://", "https://")):
+                # Keep explicit scheme instead of falling back to https:// (avoids Burp MITM connect errors)
+                cmd.append("-nfs")
+
+        cmd.extend([
             "-o", str(raw_output_file),
             "-json",
             "-silent",
-        ]
+        ])
 
         fp_cfg = self.profile.fingerprint
         gen_cfg = self.profile.general
@@ -65,9 +81,14 @@ class FingerprintModule:
         if timeout > 0:
             cmd.extend(["-timeout", str(timeout)])
 
-        # Requirement 2: Rate limit flag (-rate-limit or -rl) for realworld profile or when rate_limit > 0
+        # Rate limit flag (-rl) when rate_limit > 0
         if gen_cfg.rate_limit > 0:
             cmd.extend(["-rate-limit", str(gen_cfg.rate_limit)])
+
+        # Proxy (httpx v1.9.0 accepts -proxy; TLS cert verification is skipped by default)
+        effective_proxy = proxy if proxy is not None else gen_cfg.proxy
+        if effective_proxy:
+            cmd.extend(["-proxy", effective_proxy])
 
         # Custom headers (User-Agent, Bug Bounty Auth, etc.)
         for header_name, header_value in gen_cfg.custom_headers.items():
@@ -80,12 +101,14 @@ class FingerprintModule:
         target: str,
         raw_output_file: Path,
         verbose: bool = False,
+        targets_file: Optional[Path] = None,
+        proxy: Optional[str] = None,
     ) -> Path:
         """Execute httpx fingerprint scan and return the raw output file path."""
         # Ensure parent directory exists
         raw_output_file.parent.mkdir(parents=True, exist_ok=True)
 
-        cmd = self.build_command(target, raw_output_file)
+        cmd = self.build_command(target, raw_output_file, targets_file=targets_file, proxy=proxy)
 
         # Timeout buffer: allow extra 15 seconds beyond the tool timeout
         execution_timeout = (self.profile.general.timeout * 3) + 30

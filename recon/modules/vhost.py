@@ -1,11 +1,61 @@
 import ipaddress
 import re
+import ssl
+import urllib.error
+import urllib.request
+import uuid
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 from recon.config import ProfileConfig
 from recon.core.runner import CommandRunner, RunnerResult, WordlistNotFoundError, validate_wordlist
+from recon.parsers.vhost import VhostItem, VhostReport
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Prevent urllib from following HTTP redirects so we can inspect exact status/Location."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _probe_vhost(
+    target_url: str,
+    host_header: str,
+    timeout: int = 10,
+    custom_headers: Optional[Dict[str, str]] = None,
+) -> Optional[Tuple[int, int, Optional[str]]]:
+    """Send a single HTTP GET request with a custom Host header and return (status, body_len, redirect_location)."""
+    headers: Dict[str, str] = {}
+    if custom_headers:
+        for h_name, h_val in custom_headers.items():
+            if h_name.strip().lower() != "host":
+                headers[h_name] = h_val
+    headers["Host"] = host_header
+
+    req = urllib.request.Request(target_url, headers=headers, method="GET")
+    ssl_ctx = ssl._create_unverified_context()
+    opener = urllib.request.build_opener(
+        _NoRedirectHandler(),
+        urllib.request.HTTPSHandler(context=ssl_ctx),
+    )
+
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            body = resp.read()
+            status = int(getattr(resp, "status", resp.getcode()))
+            location = resp.headers.get("Location") or None
+            return status, len(body), location
+    except urllib.error.HTTPError as e:
+        try:
+            body = e.read()
+        except Exception:
+            body = b""
+        location = e.headers.get("Location") if e.headers else None
+        return int(e.code), len(body), location or None
+    except (urllib.error.URLError, OSError, TimeoutError, ValueError):
+        return None
 
 
 class VhostTargetIsIPError(Exception):
@@ -71,6 +121,7 @@ class VhostModule:
         domain: str,
         wordlist_path: Path,
         raw_output_file: Path,
+        proxy: Optional[str] = None,
     ) -> List[str]:
         """Construct ffuf command for virtual host fuzzing."""
         cmd: List[str] = [
@@ -104,6 +155,11 @@ class VhostModule:
         if gen_cfg.rate_limit > 0:
             cmd.extend(["-rate", str(gen_cfg.rate_limit)])
 
+        # Proxy routing: always use -replay-proxy to push only matched VHosts into Burp
+        effective_proxy = proxy if proxy is not None else gen_cfg.proxy
+        if effective_proxy:
+            cmd.extend(["-replay-proxy", effective_proxy])
+
         # Custom headers (skip Host as it is being fuzzed)
         for h_name, h_val in gen_cfg.custom_headers.items():
             if h_name.strip().lower() != "host":
@@ -117,6 +173,7 @@ class VhostModule:
         raw_output_file: Path,
         domain: Optional[str] = None,
         verbose: bool = False,
+        proxy: Optional[str] = None,
     ) -> tuple[Path, str, str]:
         """Execute ffuf vhost fuzzing after verifying wordlist existence.
 
@@ -144,6 +201,7 @@ class VhostModule:
             domain=base_domain,
             wordlist_path=valid_wordlist,
             raw_output_file=raw_output_file,
+            proxy=proxy,
         )
 
         # Set execution timeout based on module config or general config
@@ -162,3 +220,87 @@ class VhostModule:
             raw_output_file.write_text('{"results": []}', encoding="utf-8")
 
         return raw_output_file, base_domain, ip_or_host
+
+    def verify_vhosts(
+        self,
+        report: VhostReport,
+        target_url: Optional[str] = None,
+    ) -> Tuple[VhostReport, int]:
+        """Re-probe discovered VHosts against a random nonexistent baseline to eliminate transient false positives.
+
+        Returns:
+            (verified_report, dropped_count)
+        """
+        if not report.items:
+            return report, 0
+
+        resolved_url = target_url
+        if not resolved_url:
+            resolved_url, _, _ = resolve_domain_and_target(report.target, report.domain)
+
+        vhost_cfg = self.profile.vhost
+        timeout = (vhost_cfg.timeout if vhost_cfg else 0) or self.profile.general.timeout or 10
+        custom_headers = self.profile.general.custom_headers
+
+        # Probe random nonexistent subdomain to capture live default-vhost baseline
+        random_host = f"nonexistent-{uuid.uuid4().hex[:12]}.{report.domain}" if report.domain else f"nonexistent-{uuid.uuid4().hex[:12]}.invalid"
+        baseline = _probe_vhost(
+            target_url=resolved_url,
+            host_header=random_host,
+            timeout=timeout,
+            custom_headers=custom_headers,
+        )
+        # Fail-open if target is unreachable during verification so we never silently drop real results
+        if baseline is None:
+            return report, 0
+
+        base_status, base_len, base_redir = baseline
+        len_tolerance = max(32, int(base_len * 0.02))
+
+        verified_items: List[VhostItem] = []
+        dropped = 0
+
+        for item in report.items:
+            probe = _probe_vhost(
+                target_url=resolved_url,
+                host_header=item.vhost,
+                timeout=timeout,
+                custom_headers=custom_headers,
+            )
+            if probe is None:
+                dropped += 1
+                continue
+
+            status, body_len, redir = probe
+
+            # Drop transient empty 200 OK responses (dropped/truncated body)
+            if status == 200 and body_len == 0 and not redir:
+                dropped += 1
+                continue
+
+            # Drop if re-probed response matches the default/nonexistent baseline
+            if (
+                status == base_status
+                and (redir or None) == (base_redir or None)
+                and abs(body_len - base_len) <= len_tolerance
+            ):
+                dropped += 1
+                continue
+
+            verified_items.append(
+                item.model_copy(
+                    update={
+                        "status": status,
+                        "content_length": body_len,
+                        "redirect_location": redir if redir else item.redirect_location,
+                    }
+                )
+            )
+
+        verified_report = report.model_copy(
+            update={
+                "items": verified_items,
+                "total_found": len(verified_items),
+            }
+        )
+        return verified_report, dropped

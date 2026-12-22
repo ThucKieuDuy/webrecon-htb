@@ -20,6 +20,7 @@ from recon.parsers.crawl import CrawlReport
 from recon.parsers.js_analysis import JSAnalysisReport
 from recon.parsers.vuln import VulnReport
 from recon.parsers.cve import CVEReport
+from recon.parsers.params import ParamsReport
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -27,9 +28,8 @@ T = TypeVar("T", bound=BaseModel)
 class ReportGenerator:
     """Generates structured Markdown reports accumulating results across all recon modules."""
 
-    def __init__(self, workspace: TargetWorkspace, profile_name: str = "htb"):
+    def __init__(self, workspace: TargetWorkspace):
         self.workspace = workspace
-        self.profile_name = profile_name
 
     def save_module_data(self, module_name: str, data: BaseModel) -> Path:
         """Save parsed module results to a dedicated JSON file in output/<target>/."""
@@ -61,6 +61,7 @@ class ReportGenerator:
         js_analysis_report: Optional[JSAnalysisReport] = None,
         vuln_report: Optional[VulnReport] = None,
         cve_report: Optional[CVEReport] = None,
+        params_report: Optional[ParamsReport] = None,
     ) -> Path:
         """Render a cumulative Markdown report merging newly passed data with saved module JSONs."""
         # 1. Update / Save newly passed data, otherwise load from disk
@@ -109,15 +110,19 @@ class ReportGenerator:
         else:
             cve_report = self.load_module_data("cve", CVEReport)
 
+        if params_report is not None:
+            self.save_module_data("params", params_report)
+        else:
+            params_report = self.load_module_data("params", ParamsReport)
+
         # 2. Build Markdown content
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         lines: List[str] = []
 
         # Title & Metadata
         lines.append(f"# Web Reconnaissance Report: `{self.workspace.target}`\n")
-        lines.append("> 🛡️ **Automated Recon & Security Assessment**  ")
+        lines.append("> 🛡️ **Automated HTB Recon & Exploitation Notes**  ")
         lines.append(f"> **Date & Time:** {now_str}  ")
-        lines.append(f"> **Profile Applied:** `{self.profile_name}`  ")
         lines.append(f"> **Target Workspace:** `{self.workspace.target_dir.name}`\n")
         lines.append("---\n")
 
@@ -142,13 +147,12 @@ class ReportGenerator:
             lines.append("| **Vulnerabilities** | `Pending` | Vulnerability assessment module not executed yet |")
 
         if http_checks_report:
-            pres_h = len(http_checks_report.present_headers)
-            miss_h = len(http_checks_report.missing_headers)
             cors_badge = "⚠️ Risky" if http_checks_report.cors.is_risky else "Safe"
             path_count = len(http_checks_report.discovered_paths)
-            lines.append(f"| **HTTP Config & Headers** | `{pres_h}` present, `{miss_h}` missing | CORS: `{cors_badge}` | `{path_count}` metadata paths |")
+            risky_m = len(http_checks_report.methods.risky_methods)
+            lines.append(f"| **HTTP Checks** | `{path_count}` metadata paths | CORS: `{cors_badge}` | Risky methods: `{risky_m}` |")
         else:
-            lines.append("| **HTTP Config & Headers** | `Pending` | Quick HTTP checks not executed yet |")
+            lines.append("| **HTTP Checks** | `Pending` | Quick HTTP checks not executed yet |")
 
         if dedup_report:
             lines.append(f"| **HTTP Endpoints** | `{dedup_report.unique_count}` unique | {dedup_report.total_scanned} scanned, {dedup_report.duplicate_count} duplicates filtered |")
@@ -192,6 +196,9 @@ class ReportGenerator:
         else:
             lines.append("| **Crawled & JS Assets** | `Pending` | Web Crawler / JS Analysis not executed yet |")
 
+        if params_report:
+            lines.append(f"| **Hidden Parameters** | `{params_report.total_params_found}` found | Tested `{params_report.total_endpoints_tested}` endpoints (`{params_report.tool_used}`) |")
+
         lines.append("")
 
         # Section 1.5: Unresolved Redirects Notice (/etc/hosts alert)
@@ -223,26 +230,9 @@ class ReportGenerator:
                     lines.append(f"- [{w_url}]({w_url})")
                 lines.append("")
 
-        # Section 3: Quick HTTP & Configuration Checks
+        # Section 3: Quick HTTP Checks (OPTIONS, CORS, Anti Soft-404)
         if http_checks_report:
-            lines.append("## 3. Quick HTTP & Configuration Checks\n")
-
-            # Security Headers table
-            if http_checks_report.security_headers:
-                lines.append("### 🛡️ Security Headers Audit\n")
-                lines.append("| Header | Status | Current Value | Security Role |")
-                lines.append("|---|:---:|---|---|")
-                for h in http_checks_report.security_headers:
-                    status_badge = f"`{h.status}`"
-                    if h.status == "PRESENT":
-                        status_badge = "✅ `PRESENT`"
-                    elif h.status == "MISSING":
-                        status_badge = "❌ `MISSING`"
-                    elif h.status == "WEAK":
-                        status_badge = "⚠️ `WEAK`"
-                    val_str = f"`{h.value[:50]}...`" if h.value and len(h.value) > 50 else (f"`{h.value}`" if h.value else "-")
-                    lines.append(f"| **`{h.name}`** | {status_badge} | {val_str} | {h.description} |")
-                lines.append("")
+            lines.append("## 3. Quick HTTP Checks\n")
 
             # HTTP Methods & CORS
             lines.append("### 🌐 HTTP Methods & CORS Configuration\n")
@@ -429,6 +419,18 @@ class ReportGenerator:
                     lines.append(f"- _... and {len(crawl_report.standard_urls) - 15} more standard URLs (view `crawl.json`)_")
                 lines.append("")
 
+        # Section 6.5: Discovered Hidden Parameters
+        if params_report and params_report.items:
+            lines.append("## 6.5. Discovered Hidden Parameters\n")
+            lines.append(f"> Tested **{params_report.total_endpoints_tested}** endpoints using `{params_report.tool_used}` — found **{params_report.total_params_found}** accepted parameters.\n")
+            lines.append("| Method | Endpoint URL | Discovered Parameters | Location |")
+            lines.append("|:---:|---|---|:---:|")
+            for ep in params_report.items:
+                p_names = ", ".join(f"`{p.name}`" for p in ep.params)
+                locs = ", ".join(sorted(set(p.location for p in ep.params)))
+                lines.append(f"| `{ep.method}` | [{ep.url}]({ep.url}) | {p_names} | `{locs}` |")
+            lines.append("")
+
         # Section 7: Unified Vulnerability Assessment (Active Nuclei + Passive CVE)
         if (vuln_report and vuln_report.total_findings > 0) or (cve_report and (cve_report.items or cve_report.components)):
             lines.append("## 7. Vulnerability Assessment\n")
@@ -476,24 +478,29 @@ class ReportGenerator:
                                 lines.append(f"- [{ref}]({ref})")
                         lines.append("")
 
-            # 7.2 Passive Correlation (Potential CVEs)
+            # 7.2 Local Exploit-DB / SearchSploit Lookup
             if cve_report and (cve_report.items or cve_report.components):
-                lines.append("### 🔍 7. Potential CVEs (Version-Based — Cần xác minh thủ công)\n")
-                lines.append("> [!NOTE]")
-                lines.append("> **Rủi ro Backporting (Debian / Ubuntu / RHEL):** Các bản phân phối Linux thường backport bản vá bảo mật vào phiên bản hiện tại mà không nâng số version gốc. Cần kiểm tra kỹ `dpkg -l`, `rpm -qa` hoặc changelog của hệ điều hành trước khi kết luận hệ thống có lỗ hổng thực tế.\n")
+                lines.append("### 🔍 Local Exploit-DB Matches (SearchSploit)\n")
 
                 if cve_report.items:
-                    lines.append("| Severity | CVE ID | Component | Version | CVSS | Summary | Source API |")
-                    lines.append("|:---:|---|---|:---:|:---:|---|:---:|")
+                    lines.append("| ID / CVE | Component | Version | PoC (SearchSploit) | Title |")
+                    lines.append("|---|---|:---:|---|---|")
                     for item in cve_report.items:
-                        sev_badge = f"**`{item.severity.upper()}`**"
-                        cvss_str = f"`{item.cvss_score}`" if item.cvss_score is not None else "-"
                         ver_str = f"`{item.version}`" if item.version else "-"
+                        if getattr(item, "exploits", None):
+                            poc_parts = [
+                                f"`EDB-{e.edb_id}` (`{e.path}`)" if e.path else f"`EDB-{e.edb_id}`"
+                                for e in item.exploits[:3]
+                            ]
+                            if len(item.exploits) > 3:
+                                poc_parts.append(f"+{len(item.exploits) - 3} more")
+                            poc_str = "<br>".join(poc_parts)
+                        else:
+                            poc_str = "-"
                         clean_sum = (item.summary or "").replace("|", "-").replace("\n", " ")
                         if len(clean_sum) > 120:
                             clean_sum = clean_sum[:117] + "..."
-                        api_badge = f"`{item.source_api}`"
-                        lines.append(f"| {sev_badge} | `{item.cve_id}` | `{item.component}` | {ver_str} | {cvss_str} | {clean_sum} | {api_badge} |")
+                        lines.append(f"| `{item.cve_id}` | `{item.component}` | {ver_str} | {poc_str} | {clean_sum} |")
                     lines.append("")
 
                 if cve_report.components:
@@ -537,7 +544,7 @@ class ReportGenerator:
         # Section 9: Artifacts & Raw Evidence
         lines.append("## 9. Artifacts & Evidence Files\n")
         lines.append("Structured JSON datasets for automated workflows:")
-        for mod_name in ("nmap", "vuln", "cve", "http_checks", "fingerprint", "vhost", "directory", "crawl", "js_analysis"):
+        for mod_name in ("nmap", "vuln", "cve", "http_checks", "fingerprint", "vhost", "directory", "crawl", "js_analysis", "params"):
             json_file = self.workspace.target_dir / f"{mod_name}.json"
             if json_file.is_file():
                 lines.append(f"- **Parsed `{mod_name}` Data:** [`{json_file.name}`]({json_file.name})")

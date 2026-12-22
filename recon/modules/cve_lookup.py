@@ -1,12 +1,11 @@
-"""Passive CVE Lookup module querying NVD API v2 and OSV.dev APIs without sending traffic to the target."""
+"""Local Exploit/CVE Lookup module using offline SearchSploit (Exploit-DB) for HTB labs."""
 
 import json
-import time
-import urllib.error
-import urllib.parse
-import urllib.request
+import re
+import shutil
+import subprocess
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Set, Tuple
 
 from rich.console import Console
 
@@ -15,251 +14,271 @@ from recon.core.target import TargetWorkspace
 from recon.parsers.cve import (
     CVEItem,
     CVEReport,
-    ExtractedComponent,
+    ExploitDBEntry,
+    HTB_NOTABLE_APPS,
     extract_components_from_workspace,
 )
 
 console = Console()
 
-NVD_API_BASE_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
-OSV_API_BASE_URL = "https://api.osv.dev/v1/query"
+_CVE_CODE_RE = re.compile(r"CVE-\d{4}-\d{4,}", re.IGNORECASE)
 
-SEVERITY_ORDER = {
-    "CRITICAL": 5,
-    "HIGH": 4,
-    "MEDIUM": 3,
-    "LOW": 2,
-    "INFO": 1,
-    "UNKNOWN": 0,
+# Core runtime/web-server components prone to noisy /webapps/ or sibling-product false positives
+CORE_RUNTIME_QUERY_MAP: Dict[str, str] = {
+    "apache": "Apache HTTP Server",
+    "apache httpd": "Apache HTTP Server",
+    "httpd": "Apache HTTP Server",
+    "php": "PHP",
+    "nginx": "Nginx",
+    "openssl": "OpenSSL",
+    "openssh": "OpenSSH",
+}
+
+CORE_REQUIRED_TITLE_TOKENS: Dict[str, Tuple[str, ...]] = {
+    "apache": ("apache", "httpd"),
+    "apache httpd": ("apache", "httpd"),
+    "httpd": ("apache", "httpd"),
+    "php": ("php",),
+    "nginx": ("nginx",),
+    "openssl": ("openssl",),
+    "openssh": ("openssh",),
+}
+
+CORE_EXCLUDED_TITLE_TOKENS: Dict[str, Set[str]] = {
+    "apache": {
+        "tomcat", "cxf", "openmeetings", "xerces", "struts", "hadoop", "superset",
+        "solr", "activemq", "flink", "kafka", "airflow", "druid", "nifi", "sling",
+        "ofbiz", "guacamole", "pulsar", "spark", "zookeeper", "camel", "axis",
+        "subversion", "cassandra", "couchdb", "ignite", "james", "jspwiki", "karaf",
+        "kylin", "mesos", "roller", "shiro", "tapestry", "tika", "traffic server",
+    },
+    "apache httpd": {
+        "tomcat", "cxf", "openmeetings", "xerces", "struts", "hadoop", "superset",
+        "solr", "activemq", "flink", "kafka", "airflow", "druid", "nifi", "sling",
+        "ofbiz", "guacamole", "pulsar", "spark", "zookeeper", "camel", "axis",
+        "subversion", "cassandra", "couchdb", "ignite", "james", "jspwiki", "karaf",
+        "kylin", "mesos", "roller", "shiro", "tapestry", "tika", "traffic server",
+    },
+    "httpd": {
+        "tomcat", "cxf", "openmeetings", "xerces", "struts", "hadoop", "superset",
+        "solr", "activemq", "flink", "kafka", "airflow", "druid", "nifi", "sling",
+    },
+    "php": {
+        "drupal", "wordpress", "cpanel", "joomla", "concrete5", "axigen", "phpmyadmin",
+        "moodle", "laravel", "symfony", "codeigniter", "magento", "prestashop",
+        "opencart", "oscommerce", "roundcube", "nextcloud", "owncloud", "freepbx",
+        "vbulletin", "phpbb", "mybb", "smf", "mediawiki", "typo3", "glpi", "zabbix",
+        "cacti", "nagios", "sugarcrm", "suitecrm", "vtiger", "dolibarr", "osticket",
+        "cms", "plugin", "theme", "shopping cart", "billing", "portal", "forum",
+    },
+    "nginx": {"ingress", "openresty", "kong"},
+    "openssl": {"mod_ssl", "apache", "php"},
+    "openssh": set(),
 }
 
 
+def _normalize_core_key(comp_name: str) -> Optional[str]:
+    low = (comp_name or "").strip().lower()
+    if low in CORE_RUNTIME_QUERY_MAP:
+        return low
+    for key in ("apache httpd", "apache", "openssh", "openssl", "nginx", "php"):
+        if low == key or low.startswith(f"{key} "):
+            return key
+    return None
+
+
+def _is_false_positive_exploit(core_key: Optional[str], title: str, path: str) -> bool:
+    """Return True if an Exploit-DB result is a false positive for a core runtime/web server."""
+    if not core_key:
+        return False
+
+    path_low = (path or "").replace("\\", "/").lower()
+    if "/webapps/" in path_low:
+        return True
+
+    title_low = (title or "").lower()
+    req_tokens = CORE_REQUIRED_TITLE_TOKENS.get(core_key, ())
+    if req_tokens and not any(tok in title_low for tok in req_tokens):
+        return True
+
+    excluded = CORE_EXCLUDED_TITLE_TOKENS.get(core_key, set())
+    for bad in excluded:
+        if re.search(rf"\b{re.escape(bad)}\b", title_low):
+            return True
+
+    # For PHP core runtime, reject titles where PHP is only a suffix/parenthetical (e.g. "FooApp 1.0 (PHP)")
+    if core_key == "php":
+        if not re.match(r"^\s*php(?:\s+\d|\s+-|\s+core|\s+fpm|\s+cgi|\s+cli|\b)", title_low):
+            return True
+
+    # For OpenSSL, title must start with "openssl" and not reference mod_ssl / php < / apache
+    if core_key == "openssl":
+        if "php <" in title_low or not re.match(r"^\s*openssl\b", title_low):
+            return True
+
+    return False
+
+
 class CVELookupModule:
-    """Performs passive software vulnerability correlation using official CVE and open-source APIs."""
+    """Correlates detected software versions against local SearchSploit (Exploit-DB) offline."""
 
     def __init__(self, profile: ProfileConfig):
         self.profile = profile
         self.cve_cfg = profile.cve
-        self._cache: Dict[str, List[CVEItem]] = {}
-        self._last_nvd_time: float = 0.0
+        self._component_cache: Dict[str, List[CVEItem]] = {}
+        self._exploit_cache: Dict[str, List[ExploitDBEntry]] = {}
 
-    def _apply_nvd_rate_limit(self, verbose: bool = False) -> None:
-        """Enforce NVD API v2 delay: 0.6s with API key, 6.0s without API key (5 req/30s)."""
-        has_key = bool(self.cve_cfg and self.cve_cfg.nvd_api_key)
-        delay = self.cve_cfg.delay_with_key if has_key else (self.cve_cfg.delay_without_key if self.cve_cfg else 6.0)
-
-        elapsed = time.time() - self._last_nvd_time
-        if self._last_nvd_time > 0 and elapsed < delay:
-            wait_time = delay - elapsed
-            if verbose:
-                console.print(f"[dim]⏳ NVD rate limit delay: {wait_time:.2f}s...[/dim]")
-            time.sleep(wait_time)
-
-    def query_nvd(
+    def query_searchsploit(
         self,
-        cpe23: str,
+        cve_id: str,
+        timeout: int = 10,
+        verbose: bool = False,
+    ) -> List[ExploitDBEntry]:
+        """Query local searchsploit (--cve --json) for available Exploit-DB PoC paths."""
+        if not cve_id or not cve_id.upper().startswith("CVE-"):
+            return []
+
+        cache_key = cve_id.upper()
+        if cache_key in self._exploit_cache:
+            return self._exploit_cache[cache_key]
+
+        searchsploit_bin = shutil.which("searchsploit")
+        if not searchsploit_bin:
+            return []
+
+        entries: List[ExploitDBEntry] = []
+        seen_edb = set()
+
+        try:
+            if verbose:
+                console.print(f"[dim]Checking local searchsploit for {cache_key}...[/dim]")
+            proc = subprocess.run(
+                [searchsploit_bin, "--cve", cache_key, "--json"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=timeout,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                data = json.loads(proc.stdout)
+                for item in data.get("RESULTS_EXPLOIT", []):
+                    edb_id = str(item.get("EDB-ID", "")).strip()
+                    if not edb_id or edb_id in seen_edb:
+                        continue
+                    seen_edb.add(edb_id)
+                    entries.append(
+                        ExploitDBEntry(
+                            edb_id=edb_id,
+                            title=str(item.get("Title", "")).strip(),
+                            path=str(item.get("Path", "")).strip(),
+                        )
+                    )
+        except Exception as e:
+            if verbose:
+                console.print(f"[dim]SearchSploit lookup error for {cache_key}: {e}[/dim]")
+
+        self._exploit_cache[cache_key] = entries
+        return entries
+
+    def query_searchsploit_component(
+        self,
         comp_name: str,
         version: Optional[str] = None,
         timeout: int = 15,
         verbose: bool = False,
+        max_results: int = 15,
     ) -> List[CVEItem]:
-        """Query NVD API v2 with a CPE 2.3 formatted string."""
-        if not cpe23:
+        """Query local searchsploit (--json) for a detected software component & version."""
+        clean_name = (comp_name or "").strip()
+        clean_ver = (version or "").strip() if version and version != "*" else ""
+        if not clean_name:
             return []
 
-        cache_key = f"nvd:{cpe23}"
-        if cache_key in self._cache:
-            return self._cache[cache_key]
+        core_key = _normalize_core_key(clean_name)
+        search_term = CORE_RUNTIME_QUERY_MAP[core_key] if core_key else clean_name
 
-        self._apply_nvd_rate_limit(verbose=verbose)
+        cache_key = f"{search_term.lower()}::{clean_ver.lower()}"
+        if cache_key in self._component_cache:
+            return self._component_cache[cache_key]
 
-        query_params = urllib.parse.urlencode({"cpeName": cpe23})
-        url = f"{NVD_API_BASE_URL}?{query_params}"
-
-        headers = {
-            "User-Agent": "WebRecon-SecurityAudit/1.0 (Passive CVE Scanner)",
-            "Accept": "application/json",
-        }
-        if self.cve_cfg and self.cve_cfg.nvd_api_key:
-            headers["apiKey"] = self.cve_cfg.nvd_api_key
-
-        req = urllib.request.Request(url, headers=headers, method="GET")
-        results: List[CVEItem] = []
-
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                self._last_nvd_time = time.time()
-                data = json.loads(resp.read().decode("utf-8"))
-
-            vulnerabilities = data.get("vulnerabilities", [])
-            for v_entry in vulnerabilities:
-                cve_obj = v_entry.get("cve", {})
-                cve_id = cve_obj.get("id")
-                if not cve_id:
-                    continue
-
-                # Parse CVSS metric and severity
-                score: Optional[float] = None
-                sev = "UNKNOWN"
-                metrics = cve_obj.get("metrics", {})
-
-                if "cvssMetricV31" in metrics and metrics["cvssMetricV31"]:
-                    m_data = metrics["cvssMetricV31"][0].get("cvssData", {})
-                    score = m_data.get("baseScore")
-                    sev = m_data.get("baseSeverity") or metrics["cvssMetricV31"][0].get("baseSeverity") or "UNKNOWN"
-                elif "cvssMetricV30" in metrics and metrics["cvssMetricV30"]:
-                    m_data = metrics["cvssMetricV30"][0].get("cvssData", {})
-                    score = m_data.get("baseScore")
-                    sev = m_data.get("baseSeverity") or metrics["cvssMetricV30"][0].get("baseSeverity") or "UNKNOWN"
-                elif "cvssMetricV2" in metrics and metrics["cvssMetricV2"]:
-                    m_data = metrics["cvssMetricV2"][0].get("cvssData", {})
-                    score = m_data.get("baseScore")
-                    sev = metrics["cvssMetricV2"][0].get("baseSeverity") or "UNKNOWN"
-                    if sev == "UNKNOWN" and score is not None:
-                        sev = "HIGH" if score >= 7.0 else ("MEDIUM" if score >= 4.0 else "LOW")
-
-                # Parse Description (English)
-                descriptions = cve_obj.get("descriptions", [])
-                summary = ""
-                for d in descriptions:
-                    if d.get("lang") == "en":
-                        summary = d.get("value", "")
-                        break
-                if not summary and descriptions:
-                    summary = descriptions[0].get("value", "")
-
-                # Parse References
-                refs = [r.get("url") for r in cve_obj.get("references", []) if r.get("url")]
-
-                results.append(
-                    CVEItem(
-                        cve_id=cve_id,
-                        cvss_score=score,
-                        severity=str(sev).upper(),
-                        component=comp_name,
-                        version=version,
-                        summary=summary.strip(),
-                        references=refs[:5],
-                        source_api="NVD",
-                    )
-                )
-
-        except urllib.error.HTTPError as e:
-            self._last_nvd_time = time.time()
-            if e.code == 403:
-                console.print(f"[yellow]⚠️ NVD API returned 403 (Forbidden/Invalid Key or Cloudflare block) for {cpe23}[/yellow]")
-            elif e.code == 429:
-                console.print(f"[yellow]⚠️ NVD API returned 429 (Rate Limit Exceeded) for {cpe23}[/yellow]")
-            elif e.code != 404:
-                console.print(f"[dim]NVD API HTTP {e.code} for {cpe23}[/dim]")
-        except (urllib.error.URLError, TimeoutError) as e:
-            console.print(f"[dim]NVD API connection error: {e}[/dim]")
-        except Exception as e:
-            console.print(f"[dim]NVD API parsing error: {e}[/dim]")
-
-        self._cache[cache_key] = results
-        return results
-
-    def query_osv(
-        self,
-        package_name: str,
-        version: str,
-        timeout: int = 15,
-        verbose: bool = False,
-    ) -> List[CVEItem]:
-        """Query OSV.dev API for open-source library vulnerabilities."""
-        if not package_name or not version:
+        searchsploit_bin = shutil.which("searchsploit")
+        if not searchsploit_bin:
             return []
 
-        cache_key = f"osv:{package_name}:{version}"
-        if cache_key in self._cache:
-            return self._cache[cache_key]
+        cmd = [searchsploit_bin, "--json"]
+        if core_key:
+            cmd.append("--exclude=/webapps/")
+        cmd.append(search_term)
+        if clean_ver:
+            cmd.append(clean_ver)
 
-        payload = {
-            "package": {"name": package_name},
-            "version": version,
-        }
-        data_bytes = json.dumps(payload).encode("utf-8")
-
-        headers = {
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": "WebRecon-SecurityAudit/1.0",
-        }
-
-        req = urllib.request.Request(OSV_API_BASE_URL, data=data_bytes, headers=headers, method="POST")
-        results: List[CVEItem] = []
+        items: List[CVEItem] = []
+        seen_ids = set()
 
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
+            if verbose:
+                console.print(f"[dim]Running local searchsploit for {search_term} {clean_ver}...[/dim]")
+            proc = subprocess.run(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=timeout,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                data = json.loads(proc.stdout)
+                for entry in data.get("RESULTS_EXPLOIT", []):
+                    edb_id = str(entry.get("EDB-ID", "")).strip()
+                    title = str(entry.get("Title", "")).strip()
+                    path = str(entry.get("Path", "")).strip()
+                    codes = str(entry.get("Codes", "") or "")
+                    if not edb_id:
+                        continue
 
-            vulns = data.get("vulns", [])
-            for v_entry in vulns:
-                raw_id = v_entry.get("id", "")
-                aliases = v_entry.get("aliases", [])
+                    if _is_false_positive_exploit(core_key, title, path):
+                        continue
 
-                # Prefer CVE identifier if present in aliases
-                cve_id = raw_id
-                for a in aliases:
-                    if a.startswith("CVE-"):
-                        cve_id = a
-                        break
+                    cve_match = _CVE_CODE_RE.search(codes) or _CVE_CODE_RE.search(title)
+                    finding_id = cve_match.group(0).upper() if cve_match else f"EDB-{edb_id}"
+                    dedup_key = (finding_id, edb_id)
+                    if dedup_key in seen_ids:
+                        continue
+                    seen_ids.add(dedup_key)
 
-                # Extract severity
-                sev = "UNKNOWN"
-                score: Optional[float] = None
-
-                db_spec = v_entry.get("database_specific", {})
-                if db_spec and "severity" in db_spec:
-                    sev = db_spec["severity"]
-
-                # Extract summary
-                summary = v_entry.get("summary") or v_entry.get("details", "")
-                if len(summary) > 300:
-                    summary = summary[:297] + "..."
-
-                # Extract references
-                refs = [r.get("url") for r in v_entry.get("references", []) if r.get("url")]
-
-                results.append(
-                    CVEItem(
-                        cve_id=cve_id,
-                        cvss_score=score,
-                        severity=str(sev).upper(),
-                        component=package_name,
-                        version=version,
-                        summary=summary.strip(),
-                        references=refs[:5],
-                        source_api="OSV",
+                    items.append(
+                        CVEItem(
+                            cve_id=finding_id,
+                            cvss_score=None,
+                            severity="HIGH",
+                            component=clean_name,
+                            version=clean_ver or None,
+                            summary=title,
+                            references=[],
+                            exploits=[ExploitDBEntry(edb_id=edb_id, title=title, path=path)],
+                            source_api="SearchSploit",
+                        )
                     )
-                )
-
-        except urllib.error.HTTPError as e:
-            if e.code != 404:
-                console.print(f"[dim]OSV API HTTP {e.code} for {package_name}@{version}[/dim]")
-        except (urllib.error.URLError, TimeoutError) as e:
-            console.print(f"[dim]OSV API connection error: {e}[/dim]")
+                    if len(items) >= max_results:
+                        break
         except Exception as e:
-            console.print(f"[dim]OSV API parsing error: {e}[/dim]")
+            if verbose:
+                console.print(f"[dim]SearchSploit lookup error for {search_term} {clean_ver}: {e}[/dim]")
 
-        self._cache[cache_key] = results
-        return results
+        self._component_cache[cache_key] = items
+        return items
 
     def run(
         self,
         workspace: TargetWorkspace,
-        severity_filter: Optional[List[str]] = None,
         verbose: bool = False,
         on_progress: Optional[Callable[[str], None]] = None,
     ) -> Tuple[Path, CVEReport]:
-        """Perform passive correlation for all extracted software components from workspace artifacts."""
+        """Perform offline SearchSploit lookup for all extracted software components."""
         components = extract_components_from_workspace(workspace)
         all_items: List[CVEItem] = []
         timeout = self.cve_cfg.timeout if self.cve_cfg else 15
 
-        # Check if enabled
-        if self.cve_cfg and not self.cve_cfg.enabled:
+        if (self.cve_cfg and not self.cve_cfg.enabled) or not shutil.which("searchsploit"):
             report = CVEReport(
                 target=workspace.target,
                 total_components_checked=len(components),
@@ -271,64 +290,39 @@ class CVELookupModule:
             out_file.write_text(report.model_dump_json(indent=2), encoding="utf-8")
             return out_file, report
 
+        notable_low = {a.lower() for a in HTB_NOTABLE_APPS}
+
         for comp in components:
+            has_ver = bool(comp.version and comp.version != "*")
+            is_notable_app = comp.component.strip().lower() in notable_low
+            if not has_ver and not is_notable_app:
+                continue
             if on_progress:
-                on_progress(f"Checking {comp.component} {comp.version or ''}...")
+                on_progress(f"SearchSploit: {comp.component} {comp.version or ''}...")
+            found = self.query_searchsploit_component(
+                comp_name=comp.component,
+                version=comp.version if has_ver else None,
+                timeout=timeout,
+                verbose=verbose,
+            )
+            all_items.extend(found)
 
-            # 1. If CPE 2.3 is present and has specific version -> Query NVD API v2
-            if comp.cpe23 and comp.version and comp.version != "*":
-                if verbose:
-                    console.print(f"[dim]Querying NVD API v2 for {comp.component} ({comp.cpe23})...[/dim]")
-                nvd_items = self.query_nvd(
-                    cpe23=comp.cpe23,
-                    comp_name=comp.component,
-                    version=comp.version,
-                    timeout=timeout,
-                    verbose=verbose,
-                )
-                all_items.extend(nvd_items)
-
-            # 2. If open-source / JS component or no CPE but has version -> Query OSV.dev
-            elif comp.version and (comp.source in ("crawl_js", "fingerprint") or not comp.cpe23):
-                if verbose:
-                    console.print(f"[dim]Querying OSV.dev API for {comp.component}@{comp.version}...[/dim]")
-                osv_items = self.query_osv(
-                    package_name=comp.component,
-                    version=comp.version,
-                    timeout=timeout,
-                    verbose=verbose,
-                )
-                all_items.extend(osv_items)
-
-        # Deduplicate items by (cve_id, component, version)
+        # Deduplicate by (cve_id, component, version, first edb_id)
         unique_items: List[CVEItem] = []
         seen_keys = set()
         for item in all_items:
-            key = (item.cve_id, item.component.lower(), (item.version or "").lower())
+            edb_first = item.exploits[0].edb_id if item.exploits else ""
+            key = (item.cve_id, item.component.lower(), (item.version or "").lower(), edb_first)
             if key not in seen_keys:
                 seen_keys.add(key)
                 unique_items.append(item)
 
-        # Severity filter
-        target_severities = severity_filter or (self.cve_cfg.severity if self.cve_cfg else ["high", "critical"])
-        target_severities_upper = [s.upper() for s in target_severities]
-
-        filtered_items = [
-            item for item in unique_items if item.severity.upper() in target_severities_upper
-        ]
-
-        # Sort by severity priority (CRITICAL -> HIGH -> MEDIUM -> LOW -> UNKNOWN)
-        filtered_items.sort(
-            key=lambda x: SEVERITY_ORDER.get(x.severity.upper(), 0),
-            reverse=True,
-        )
-
         report = CVEReport(
             target=workspace.target,
             total_components_checked=len(components),
-            total_cves=len(filtered_items),
+            total_cves=len(unique_items),
             components=components,
-            items=filtered_items,
+            items=unique_items,
         )
 
         out_file = workspace.target_dir / "cve.json"

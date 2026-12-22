@@ -20,6 +20,7 @@ import math
 import re
 from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import unquote
 
 from recon.parsers.js_analysis import EncodedFinding
 
@@ -91,18 +92,96 @@ def try_decode_hex(s: str) -> Optional[bytes]:
         return None
 
 
+def _printable_ascii_ratio(raw_bytes: bytes) -> float:
+    """Return fraction of bytes that are printable ASCII or standard whitespace."""
+    if not raw_bytes:
+        return 0.0
+    printable_count = sum(1 for b in raw_bytes if 32 <= b <= 126 or b in (9, 10, 13))
+    return printable_count / len(raw_bytes)
+
+
+def _is_meaningful_utf8_text(text: str) -> bool:
+    """Verify decoded UTF-8 string has >=90% printable chars and isn't symbol gibberish."""
+    if not text:
+        return False
+    printable = sum(1 for ch in text if (ch.isprintable() and ord(ch) != 127) or ch in "\t\n\r")
+    if (printable / len(text)) < 0.90:
+        return False
+    meaningful = sum(
+        1 for ch in text
+        if ch.isalnum() or ch.isspace() or ch in "{}[]():,.\"'=/?&-_;@+*%$#!~"
+    )
+    return (meaningful / len(text)) >= 0.85
+
+
+def _passes_unpadded_base64_quality(s_unquoted: str, decoded: bytes) -> bool:
+    """Reject JS identifiers and kebab-case CSS strings that decode into binary noise."""
+    if (
+        b"gob." in decoded
+        or b"*gob." in decoded
+        or decoded.startswith(b"\xac\xed\x00\x05")
+        or re.match(rb"^[aObis]:[0-9]+:", decoded)
+    ):
+        return True
+
+    has_padding = "=" in s_unquoted
+    is_pure_alpha = bool(re.fullmatch(r"[A-Za-z]+", s_unquoted))
+    is_kebab_css = bool(re.fullmatch(r"[a-z]+(?:-[a-z0-9]+)+", s_unquoted))
+
+    utf8_text: Optional[str] = None
+    try:
+        utf8_text = decoded.decode("utf-8")
+    except UnicodeDecodeError:
+        utf8_text = None
+
+    if not has_padding:
+        if is_pure_alpha or is_kebab_css:
+            return utf8_text is not None and _is_meaningful_utf8_text(utf8_text)
+
+        if utf8_text is not None:
+            return _is_meaningful_utf8_text(utf8_text)
+
+        # Non-UTF8 unpadded bytes: allow only if predominantly printable structured data
+        # or long high-entropy cryptographic token (excluding plain words)
+        if _printable_ascii_ratio(decoded) >= 0.85:
+            return True
+        if len(s_unquoted) >= 32 and shannon_entropy(s_unquoted) >= 4.5:
+            return True
+        return False
+
+    # Padded Base64: still reject low-printable binary garbage unless long high-entropy token
+    if utf8_text is not None:
+        return _is_meaningful_utf8_text(utf8_text)
+    if _printable_ascii_ratio(decoded) >= 0.75:
+        return True
+    if len(s_unquoted) >= 32 and shannon_entropy(s_unquoted) >= 4.5:
+        return True
+    return False
+
+
 def try_decode_base64(s: str) -> Optional[bytes]:
-    """Attempt to decode Base64 / Base64URL string strictly."""
-    # Must be at least 16 characters
-    if len(s) < 16:
+    """Attempt to decode Base64, Base64URL, or URL-encoded Base64 string strictly."""
+    raw = (s or "").strip()
+    if len(raw) < 16:
         return None
 
-    # Filter out pure numbers or strings with invalid characters
-    if not re.match(r"^[A-Za-z0-9+/_\-=]+$", s):
+    # Preprocess URL-encoded sequences (%3D, %2B, %2F, etc.)
+    if "%" in raw:
+        if not re.fullmatch(r"(?:[A-Za-z0-9+/_\-=]|%[0-9A-Fa-f]{2})+", raw):
+            return None
+        s_unquoted = unquote(raw)
+    else:
+        s_unquoted = raw
+
+    if len(s_unquoted) < 12:
+        return None
+
+    # Filter out strings with invalid characters after URL-decoding
+    if not re.match(r"^[A-Za-z0-9+/_\-=]+$", s_unquoted):
         return None
 
     # Handle URL-safe base64 characters
-    s_norm = s.replace("-", "+").replace("_", "/")
+    s_norm = s_unquoted.replace("-", "+").replace("_", "/")
     pad = len(s_norm) % 4
     if pad:
         s_norm += "=" * (4 - pad)
@@ -111,6 +190,8 @@ def try_decode_base64(s: str) -> Optional[bytes]:
         decoded = base64.b64decode(s_norm, validate=True)
         # Avoid false positives: single-byte or tiny decodes
         if len(decoded) < 8:
+            return None
+        if not _passes_unpadded_base64_quality(s_unquoted, decoded):
             return None
         return decoded
     except Exception:
@@ -177,7 +258,7 @@ def inspect_decoded_payload(raw_bytes: bytes) -> Dict[str, Any]:
             info["preview"] = f"[Endpoints: {', '.join(info['endpoints'][:2])}]"
 
     # 6. Sensitive keywords inspection
-    if re.search(r"(?i)\b(?:password|passwd|secret|api[_-]?key|client[_-]?secret|private[_-]?key|access[_-]?token|bearer)\b", joined_text):
+    if re.search(r"(?i)\b(?:password|passwd|secret|secret[_-]?key|api[_-]?key|client[_-]?secret|private[_-]?key|access[_-]?token|bearer)\b", joined_text):
         info["has_sensitive_keywords"] = True
 
     # Fallback preview if not set yet
@@ -185,6 +266,42 @@ def inspect_decoded_payload(raw_bytes: bytes) -> Dict[str, Any]:
         info["preview"] = " | ".join(printable[:3])[:80]
 
     return info
+
+
+# Benign HTML attributes that routinely carry non-secret high-entropy hashes/paths
+BENIGN_HTML_ATTRS = {"integrity", "nonce", "srcset", "d", "viewbox", "clip-path"}
+
+# Subresource Integrity (SRI) hash format: sha256-..., sha384-..., sha512-...
+SRI_HASH_REGEX = re.compile(r"^sha(?:256|384|512)-[A-Za-z0-9+/=]{20,}$", re.IGNORECASE)
+
+# Sensitive naming hints for distinguishing real hex/base64 secrets from build/chunk hashes
+SENSITIVE_HINTS = (
+    "token", "auth", "secret", "password", "passwd", "key",
+    "ticket", "credential", "cred", "session", "sig", "hmac", "api", "bearer",
+)
+
+
+def is_benign_media_bytes(raw_bytes: bytes) -> bool:
+    """Return True if decoded bytes match common image, font, SVG, or PDF file headers."""
+    if not raw_bytes or len(raw_bytes) < 4:
+        return False
+    if raw_bytes.startswith((
+        b"\x89PNG\r\n\x1a\n",
+        b"\xff\xd8\xff",
+        b"GIF87a",
+        b"GIF89a",
+        b"wOFF",
+        b"wOF2",
+        b"OTTO",
+        b"%PDF-",
+    )):
+        return True
+    if len(raw_bytes) >= 12 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP":
+        return True
+    head = raw_bytes[:200].lstrip().lower()
+    if head.startswith((b"<svg", b"<?xml")) and b"<svg" in head:
+        return True
+    return False
 
 
 # ==============================================================================
@@ -196,17 +313,34 @@ class EncodedStringDetector:
 
     # Candidate regex pattern for tokens (quoted strings, attribute values, or variable assignments)
     CANDIDATE_REGEX = re.compile(
-        r"""(?<![a-zA-Z0-9_\-\./])(["'`])([a-zA-Z0-9_\+\/=-]{16,})\1"""
+        r"""(?<![a-zA-Z0-9_\-\./])(["'`])((?:[a-zA-Z0-9_\+\/=-]|%[0-9A-Fa-f]{2}){16,})\1"""
     )
 
     # HTML attributes pattern (value="...", data-*="...", etc.)
     ATTR_REGEX = re.compile(
-        r"""(?i)\b([a-zA-Z0-9_\-]+)\s*=\s*(["'])([a-zA-Z0-9_\+\/=-]{16,})\2"""
+        r"""(?i)\b([a-zA-Z0-9_\-]+)\s*=\s*(["'])((?:[a-zA-Z0-9_\+\/=-]|%[0-9A-Fa-f]{2}){16,})\2"""
+    )
+
+    # Unquoted HTML attributes (e.g. <input type=hidden value=eyJ...>)
+    UNQUOTED_ATTR_REGEX = re.compile(
+        r"""(?i)\b([a-zA-Z0-9_\-]+)\s*=\s*((?:[a-zA-Z0-9_\+\/=-]|%[0-9A-Fa-f]{2}){16,})(?=[\s>])"""
+    )
+
+    # URL query parameters (e.g. ?token=abc%2Bdef%3D)
+    QUERY_PARAM_REGEX = re.compile(
+        r"""(?i)[?&]([a-zA-Z0-9_\-]+)=((?:[a-zA-Z0-9_\+\/=-]|%[0-9A-Fa-f]{2}){16,})(?=[&#"'\s<>]|$)"""
+    )
+
+    # HTML comments & inner text tokens
+    HTML_COMMENT_REGEX = re.compile(r"<!--(.*?)-->", re.DOTALL)
+    HTML_TEXT_REGEX = re.compile(r">([^<]{16,})<")
+    TOKEN_SCAN_REGEX = re.compile(
+        r"""(?<![a-zA-Z0-9_\+\/=%\.-])((?:[a-zA-Z0-9_\+\/=-]|%[0-9A-Fa-f]{2}){16,})(?![a-zA-Z0-9_\+\/=%-])"""
     )
 
     # JS variable/key assignment (token = "...", auth: "...")
     JS_VAR_REGEX = re.compile(
-        r"""(?i)\b([a-zA-Z0-9_$]+)\s*[:=]\s*(["'])([a-zA-Z0-9_\+\/=-]{16,})\2"""
+        r"""(?i)\b([a-zA-Z0-9_$]+)\s*[:=]\s*(["'])((?:[a-zA-Z0-9_\+\/=-]|%[0-9A-Fa-f]{2}){16,})\2"""
     )
 
     # JWT pattern
@@ -300,6 +434,30 @@ class EncodedStringDetector:
                 val = m.group(3).strip()
                 candidates.append((f"attr:{attr_name}", val, m.start(3), "attribute_scan"))
 
+            for m in cls.UNQUOTED_ATTR_REGEX.finditer(content):
+                attr_name = m.group(1).lower()
+                val = m.group(2).strip()
+                candidates.append((f"attr:{attr_name}", val, m.start(2), "attribute_scan"))
+
+            for m in cls.QUERY_PARAM_REGEX.finditer(content):
+                param_name = m.group(1).lower()
+                val = m.group(2).strip()
+                candidates.append((f"param:{param_name}", val, m.start(2), "query_param_scan"))
+
+            for cm in cls.HTML_COMMENT_REGEX.finditer(content):
+                comment_body = cm.group(1)
+                base_pos = cm.start(1)
+                for tm in cls.TOKEN_SCAN_REGEX.finditer(comment_body):
+                    val = tm.group(1).strip()
+                    candidates.append(("html_comment", val, base_pos + tm.start(1), "html_comment_scan"))
+
+            for txm in cls.HTML_TEXT_REGEX.finditer(content):
+                text_body = txm.group(1)
+                base_pos = txm.start(1)
+                for tm in cls.TOKEN_SCAN_REGEX.finditer(text_body):
+                    val = tm.group(1).strip()
+                    candidates.append(("html_text", val, base_pos + tm.start(1), "html_text_scan"))
+
         for m in cls.JS_VAR_REGEX.finditer(content):
             var_name = m.group(1).lower()
             val = m.group(3).strip()
@@ -316,8 +474,17 @@ class EncodedStringDetector:
             if raw_val in seen_raws:
                 continue
 
-            # Skip benign data URIs
+            # Skip benign data URIs, SRI hashes, asset filenames, and benign HTML attributes
             if raw_val.startswith(("data:image", "data:font", "data:application")):
+                continue
+            prefix_ctx = content[max(0, pos - 40):pos].lower()
+            if ";base64," in prefix_ctx and re.search(r"data:(?:image|font|application)/", prefix_ctx):
+                continue
+            if SRI_HASH_REGEX.match(raw_val):
+                continue
+            if tag.startswith("attr:") and tag.split(":", 1)[1] in BENIGN_HTML_ATTRS:
+                continue
+            if re.search(r"\.(?:js|mjs|css|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot|html?|php|json|map)$", raw_val, re.I):
                 continue
 
             # Skip common CSS / UUIDs / Pure numbers / Repeated characters
@@ -328,6 +495,7 @@ class EncodedStringDetector:
                 continue
 
             ent = shannon_entropy(raw_val)
+            has_hint = any(h in tag.lower() for h in SENSITIVE_HINTS)
 
             # 1. Try Hex Decode
             hex_bytes = try_decode_hex(raw_val)
@@ -340,7 +508,8 @@ class EncodedStringDetector:
                 if hex_info["has_sensitive_keywords"]:
                     cls_label = "Confirmed Secret"
                     conf = 90
-                elif ent >= 3.8 and len(raw_val) in (32, 40, 64, 128):  # MD5, SHA1, SHA256 hashes
+                elif ent >= 3.8 and len(raw_val) in (32, 40, 64, 128) and has_hint:
+                    # High-entropy hash/token in a sensitive variable/attribute context
                     cls_label = "Potential Secret"
                     conf = 80
                     if not hex_info["preview"]:
@@ -348,6 +517,12 @@ class EncodedStringDetector:
                 elif hex_info["is_json"] or hex_info["endpoints"] or hex_info["is_go_gob"]:
                     cls_label = "Encoded Data"
                     conf = 85
+                elif ent >= 3.8 and len(raw_val) in (32, 40, 64, 128):
+                    # Likely Webpack/Vite chunk hash or asset digest without sensitive context
+                    cls_label = "Benign String"
+                    conf = 45
+                    if not hex_info["preview"]:
+                        hex_info["preview"] = f"[Asset/Chunk Hex Digest len={len(raw_val)}]"
                 elif ent < 3.0:
                     cls_label = "Benign String"
                     conf = 50
@@ -378,6 +553,10 @@ class EncodedStringDetector:
             b64_bytes = try_decode_base64(raw_val)
             if b64_bytes:
                 seen_raws.add(raw_val)
+                # Filter out raw embedded images, fonts, SVGs, and PDFs (even without data: prefix)
+                if is_benign_media_bytes(b64_bytes):
+                    continue
+
                 l_num, c_num = get_line_col(pos)
                 b64_info = inspect_decoded_payload(b64_bytes)
 
@@ -389,10 +568,6 @@ class EncodedStringDetector:
                     det_method = "variable_scan"
                 elif ent >= 4.2:
                     det_method = "entropy_analysis"
-
-                # Check if tag/context has sensitive hints
-                sensitive_hints = ("token", "auth", "secret", "password", "key", "ticket", "credential")
-                has_hint = any(h in tag.lower() for h in sensitive_hints)
 
                 # Classify Base64
                 if b64_info["has_sensitive_keywords"]:
@@ -418,20 +593,29 @@ class EncodedStringDetector:
                     cls_label = "Potential Secret"
                     conf = 80
                     b64_info["preview"] = "[High-Entropy Random/Encrypted Token]"
-                elif b64_info["printable_strings"]:
-                    # Contains readable strings but no direct secret keywords
+                elif b64_info["printable_strings"] and _printable_ascii_ratio(b64_bytes) >= 0.85:
+                    # Contains readable strings with high printable ratio
                     cls_label = "Encoded Data"
                     conf = 75
                 else:
                     cls_label = "Benign String"
                     conf = 40
 
+                if method in ("html_text_scan", "html_comment_scan") and cls_label == "Benign String":
+                    continue
+
+                unquoted_val = unquote(raw_val) if "%" in raw_val else raw_val
+                enc_type = "base64url" if ("-" in unquoted_val or "_" in unquoted_val) else "base64"
+                if "%" in raw_val:
+                    b64_info["url_encoded"] = True
+                    b64_info["unquoted_value"] = unquoted_val
+
                 findings.append(
                     EncodedFinding(
                         source_file=source_file,
                         line_number=l_num,
                         column_number=c_num,
-                        encoding_type="base64",
+                        encoding_type=enc_type,
                         detection_method=det_method,
                         confidence=conf,
                         classification=cls_label,

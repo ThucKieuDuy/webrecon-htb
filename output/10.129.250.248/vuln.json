@@ -1,12 +1,12 @@
 {
   "target": "http://10.129.250.248",
-  "total_findings": 5,
+  "total_findings": 6,
   "severity_counts": {
     "critical": 0,
     "high": 0,
     "medium": 0,
     "low": 0,
-    "info": 5
+    "info": 6
   },
   "items": [
     {
@@ -146,6 +146,91 @@
         "ip": "10.129.250.248",
         "timestamp": "2026-11-21T06:06:53.98536282-05:00",
         "curl-command": "curl -X 'GET' -d '' -H 'Accept: */*' -H 'Accept-Language: en' -H 'Cookie: session_token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoyLCJleHAiOjE3OTUzMjE0NjQsImlhdCI6MTc5NTIzNTA2NCwiaXNzIjoidGFrZW9mZi5odGIifQ.ZtqojJ-5NwueSsWEBt0-fFvPMBHlQy3FMT48FlJMgVc' -H 'Referer: http://10.129.250.248' -H 'User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/119.0' 'http://10.129.250.248/dashboard'",
+        "matcher-status": true
+      }
+    },
+    {
+      "template_id": "openssh-detect",
+      "name": "OpenSSH Service - Detect",
+      "severity": "info",
+      "matched_at": "10.129.250.248:22",
+      "description": "OpenSSH service was detected.\n",
+      "cve_id": null,
+      "cvss_score": null,
+      "curl_command": null,
+      "extracted_results": [
+        "SSH-2.0-OpenSSH_10.0p2 Debian-7+deb13u4"
+      ],
+      "tags": [
+        "seclists",
+        "network",
+        "ssh",
+        "openssh",
+        "detect",
+        "detection",
+        "tcp",
+        "discovery"
+      ],
+      "reference": [
+        "http://www.openwall.com/lists/oss-security/2016/08/01/2",
+        "http://www.openwall.com/lists/oss-security/2018/08/15/5",
+        "http://seclists.org/fulldisclosure/2016/Jul/51",
+        "https://nvd.nist.gov/vuln/detail/CVE-2016-6210",
+        "https://nvd.nist.gov/vuln/detail/CVE-2018-15473"
+      ],
+      "raw": {
+        "template": "network/detection/openssh-detect.yaml",
+        "template-url": "https://cloud.projectdiscovery.io/public/openssh-detect",
+        "template-id": "openssh-detect",
+        "template-path": "/home/thuc/nuclei-templates/network/detection/openssh-detect.yaml",
+        "info": {
+          "name": "OpenSSH Service - Detect",
+          "author": [
+            "r3dg33k",
+            "daffainfo",
+            "iamthefrogy"
+          ],
+          "tags": [
+            "seclists",
+            "network",
+            "ssh",
+            "openssh",
+            "detect",
+            "detection",
+            "tcp",
+            "discovery"
+          ],
+          "description": "OpenSSH service was detected.\n",
+          "reference": [
+            "http://www.openwall.com/lists/oss-security/2016/08/01/2",
+            "http://www.openwall.com/lists/oss-security/2018/08/15/5",
+            "http://seclists.org/fulldisclosure/2016/Jul/51",
+            "https://nvd.nist.gov/vuln/detail/CVE-2016-6210",
+            "https://nvd.nist.gov/vuln/detail/CVE-2018-15473"
+          ],
+          "severity": "info",
+          "metadata": {
+            "max-request": 1
+          },
+          "classification": {
+            "cve-id": null,
+            "cwe-id": [
+              "cwe-200"
+            ],
+            "cvss-metrics": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N"
+          }
+        },
+        "type": "tcp",
+        "host": "10.129.250.248",
+        "port": "22",
+        "url": "10.129.250.248:22",
+        "matched-at": "10.129.250.248:22",
+        "extracted-results": [
+          "SSH-2.0-OpenSSH_10.0p2 Debian-7+deb13u4"
+        ],
+        "response": "SSH-2.0-OpenSSH_10.0p2 Debian-7+deb13u4\r\n",
+        "ip": "10.129.250.248",
+        "timestamp": "2026-12-14T11:49:00.244103629-05:00",
         "matcher-status": true
       }
     },
@@ -366,6 +451,9 @@
     "misconfig",
     "exposure",
     "default-login",
-    "nginx"
+    "echogo",
+    "htmx",
+    "nginx",
+    "openssh"
   ]
 }

@@ -1,20 +1,12 @@
-"""Data models for Quick HTTP & Configuration Checks."""
+"""Data models for Quick HTTP Checks (OPTIONS, CORS, Anti Soft-404)."""
 
 from typing import List, Optional
-from pydantic import BaseModel, Field
-
-
-class SecurityHeaderCheck(BaseModel):
-    """Result of an individual security header evaluation."""
-
-    name: str
-    status: str  # "PRESENT", "MISSING", "WEAK"
-    value: Optional[str] = None
-    description: str = ""
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class HTTPMethodCheck(BaseModel):
     """Result of HTTP methods assessment (OPTIONS / Allow header)."""
+    model_config = ConfigDict(extra="ignore")
 
     allowed_methods: List[str] = Field(default_factory=list)
     risky_methods: List[str] = Field(default_factory=list)
@@ -23,6 +15,7 @@ class HTTPMethodCheck(BaseModel):
 
 class CORSCheck(BaseModel):
     """Result of Cross-Origin Resource Sharing (CORS) check."""
+    model_config = ConfigDict(extra="ignore")
 
     origin_tested: str = "https://example.com"
     allow_origin: Optional[str] = None
@@ -33,6 +26,7 @@ class CORSCheck(BaseModel):
 
 class InterestingPathCheck(BaseModel):
     """Status of sensitive/metadata path probe (anti soft-404 verified)."""
+    model_config = ConfigDict(extra="ignore")
 
     path: str
     status_code: int
@@ -42,21 +36,13 @@ class InterestingPathCheck(BaseModel):
 
 
 class HTTPChecksReport(BaseModel):
-    """Complete report of Quick HTTP & Configuration checks."""
+    """Complete report of Quick HTTP Checks (OPTIONS, CORS, Anti Soft-404)."""
+    model_config = ConfigDict(extra="ignore")
 
     target: str
-    security_headers: List[SecurityHeaderCheck] = Field(default_factory=list)
     methods: HTTPMethodCheck = Field(default_factory=HTTPMethodCheck)
     cors: CORSCheck = Field(default_factory=lambda: CORSCheck(origin_tested="https://example.com"))
     interesting_paths: List[InterestingPathCheck] = Field(default_factory=list)
-
-    @property
-    def missing_headers(self) -> List[SecurityHeaderCheck]:
-        return [h for h in self.security_headers if h.status == "MISSING"]
-
-    @property
-    def present_headers(self) -> List[SecurityHeaderCheck]:
-        return [h for h in self.security_headers if h.status in ("PRESENT", "WEAK")]
 
     @property
     def discovered_paths(self) -> List[InterestingPathCheck]:

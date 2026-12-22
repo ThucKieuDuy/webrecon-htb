@@ -1,37 +1,5 @@
 {
   "target": "http://10.129.250.248",
-  "security_headers": [
-    {
-      "name": "Content-Security-Policy",
-      "status": "WEAK",
-      "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:",
-      "description": "Restricts resource loading to mitigate XSS and data injection."
-    },
-    {
-      "name": "X-Frame-Options",
-      "status": "PRESENT",
-      "value": "DENY",
-      "description": "Mitigates Clickjacking attacks by controlling frame rendering."
-    },
-    {
-      "name": "X-Content-Type-Options",
-      "status": "PRESENT",
-      "value": "nosniff",
-      "description": "Prevents MIME-type sniffing (should be 'nosniff')."
-    },
-    {
-      "name": "Referrer-Policy",
-      "status": "PRESENT",
-      "value": "strict-origin-when-cross-origin",
-      "description": "Controls referrer information sent in HTTP requests."
-    },
-    {
-      "name": "Permissions-Policy",
-      "status": "MISSING",
-      "value": null,
-      "description": "Controls access to browser features and APIs (camera, geolocation, etc.)."
-    }
-  ],
   "methods": {
     "allowed_methods": [
       "GET",

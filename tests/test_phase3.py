@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from recon.config import DirectoryConfig, GeneralConfig, ProfileConfig, VhostConfig
 from recon.core.runner import WordlistNotFoundError, validate_wordlist
@@ -159,6 +160,107 @@ class TestVhostParser(unittest.TestCase):
             self.assertIn("dev.target.htb", hosts_line)
         finally:
             tmp_path.unlink(missing_ok=True)
+
+    def test_parse_ffuf_filters_empty_200_false_positives(self):
+        """Transient 200 OK with 0-byte body should be dropped, while 302/204/403 with 0-byte body are kept."""
+        sample_ffuf = {
+            "results": [
+                {"input": {"FUZZ": "www11-sit"}, "status": 200, "length": 0, "words": 1, "lines": 1, "redirectlocation": ""},
+                {"input": {"FUZZ": "www02-staging"}, "status": 200, "length": 0, "words": 1, "lines": 1, "redirectlocation": ""},
+                {"input": {"FUZZ": "admin"}, "status": 200, "length": 1500, "words": 120, "lines": 35, "redirectlocation": ""},
+                {"input": {"FUZZ": "portal"}, "status": 302, "length": 0, "words": 1, "lines": 1, "redirectlocation": "http://portal.takeoff.htb/login"},
+                {"input": {"FUZZ": "api"}, "status": 204, "length": 0, "words": 1, "lines": 1, "redirectlocation": ""},
+                {"input": {"FUZZ": "internal"}, "status": 403, "length": 0, "words": 1, "lines": 1, "redirectlocation": ""},
+            ],
+        }
+
+        with tempfile.NamedTemporaryFile("w+", suffix=".json", delete=False) as tmp:
+            json.dump(sample_ffuf, tmp)
+            tmp_path = Path(tmp.name)
+
+        try:
+            report = parse_vhost_output(
+                raw_file=tmp_path,
+                target="http://takeoff.htb",
+                domain="takeoff.htb",
+                ip_or_host="takeoff.htb",
+            )
+            self.assertEqual(report.total_found, 4)
+            self.assertEqual(
+                report.discovered_vhosts,
+                ["admin.takeoff.htb", "portal.takeoff.htb", "api.takeoff.htb", "internal.takeoff.htb"],
+            )
+        finally:
+            tmp_path.unlink(missing_ok=True)
+
+    def test_verify_vhosts_filters_baseline_and_empty_responses(self):
+        """Active verification should drop candidates matching baseline or returning 200/0B, and keep real VHosts."""
+        from recon.parsers.vhost import VhostItem
+
+        profile = ProfileConfig(
+            general=GeneralConfig(),
+            vhost=VhostConfig(wordlist="/tmp/wl.txt"),
+        )
+        module = VhostModule(profile)
+        report = VhostReport(
+            target="http://takeoff.htb",
+            domain="takeoff.htb",
+            ip_or_host="takeoff.htb",
+            items=[
+                VhostItem(vhost="www11-sit.takeoff.htb", fuzz_keyword="www11-sit", status=200, content_length=4096, words=50, lines=5),
+                VhostItem(vhost="www02-qa.takeoff.htb", fuzz_keyword="www02-qa", status=200, content_length=120, words=5, lines=1),
+                VhostItem(vhost="admin.takeoff.htb", fuzz_keyword="admin", status=200, content_length=1500, words=120, lines=35),
+                VhostItem(vhost="dev.takeoff.htb", fuzz_keyword="dev", status=302, content_length=0, words=1, lines=1, redirect_location="http://dev.takeoff.htb/login"),
+            ],
+            total_found=4,
+        )
+
+        def fake_probe(target_url, host_header, timeout=10, custom_headers=None):
+            if host_header.startswith("nonexistent-"):
+                return (200, 9356, None)  # default takeoff.htb homepage
+            if host_header == "www11-sit.takeoff.htb":
+                return (200, 9356, None)  # matches baseline -> false positive
+            if host_header == "www02-qa.takeoff.htb":
+                return (200, 0, None)  # empty 200 -> false positive
+            if host_header == "admin.takeoff.htb":
+                return (200, 1520, None)  # distinct real vhost
+            if host_header == "dev.takeoff.htb":
+                return (302, 0, "http://dev.takeoff.htb/login")  # distinct redirect
+            return None
+
+        with patch("recon.modules.vhost._probe_vhost", side_effect=fake_probe):
+            verified, dropped = module.verify_vhosts(report)
+
+        self.assertEqual(dropped, 2)
+        self.assertEqual(verified.total_found, 2)
+        self.assertEqual(verified.discovered_vhosts, ["admin.takeoff.htb", "dev.takeoff.htb"])
+        self.assertEqual(verified.items[0].content_length, 1520)
+
+    def test_verify_vhosts_fails_open_when_baseline_unreachable(self):
+        """If baseline probe fails (target unreachable), verify_vhosts should keep original items safely."""
+        from recon.parsers.vhost import VhostItem
+
+        profile = ProfileConfig(
+            general=GeneralConfig(),
+            vhost=VhostConfig(wordlist="/tmp/wl.txt"),
+        )
+        module = VhostModule(profile)
+        report = VhostReport(
+            target="http://takeoff.htb",
+            domain="takeoff.htb",
+            ip_or_host="takeoff.htb",
+            items=[
+                VhostItem(vhost="admin.takeoff.htb", fuzz_keyword="admin", status=200, content_length=1500, words=120, lines=35),
+            ],
+            total_found=1,
+        )
+
+        with patch("recon.modules.vhost._probe_vhost", return_value=None):
+            verified, dropped = module.verify_vhosts(report)
+
+        self.assertEqual(dropped, 0)
+        self.assertEqual(verified.total_found, 1)
+        self.assertEqual(verified.discovered_vhosts, ["admin.takeoff.htb"])
 
 
 class TestDirectoryParser(unittest.TestCase):
@@ -320,7 +422,7 @@ class TestCumulativeReportingAndJSONPersistence(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             base_dir = Path(tmp_dir)
             ws = setup_target_workspace(base_dir, "http://target.htb")
-            reporter = ReportGenerator(ws, profile_name="htb")
+            reporter = ReportGenerator(ws)
 
             # --- Step 1: Run Fingerprint module ---
             fp_item = FingerprintItem(

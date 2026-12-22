@@ -75,6 +75,7 @@ class CommandRunner:
         cmd: List[str],
         timeout: Optional[int] = None,
         verbose: bool = False,
+        cwd: Optional[Path] = None,
     ) -> RunnerResult:
         """Run an external command via subprocess.Popen with safe signal & timeout handling.
 
@@ -82,6 +83,7 @@ class CommandRunner:
             cmd: Command arguments list (shell=False is strictly enforced).
             timeout: Maximum execution time in seconds.
             verbose: If True, prints status messages to console.
+            cwd: Optional working directory for the child process.
 
         Returns:
             RunnerResult containing returncode, stdout, stderr, and duration.
@@ -113,6 +115,7 @@ class CommandRunner:
                 stderr=subprocess.PIPE,
                 text=True,
                 shell=False,
+                cwd=str(cwd) if cwd is not None else None,
                 preexec_fn=os.setsid if hasattr(os, "setsid") else None,
             )
 
@@ -142,24 +145,24 @@ class CommandRunner:
             raise KeyboardInterrupt()
 
     @staticmethod
-    def _terminate_process_group(proc: subprocess.Popen):
-        """Send SIGINT, then SIGTERM/SIGKILL if process group does not terminate."""
+    def _terminate_process_group(proc: subprocess.Popen, sigint_timeout: float = 5.0):
+        """Send SIGINT (waiting up to sigint_timeout for state/resume flush), then SIGTERM/SIGKILL."""
         try:
             pgid = os.getpgid(proc.pid)
-            # Send SIGINT to group first to allow tools (like nuclei/katana) to flush results
+            # Send SIGINT to group first so tools (feroxbuster/nuclei/katana) can flush state/output
             os.killpg(pgid, signal.SIGINT)
             try:
-                proc.wait(timeout=2)
+                proc.wait(timeout=sigint_timeout)
                 return
-            except subprocess.TimeoutExpired:
+            except (subprocess.TimeoutExpired, KeyboardInterrupt):
                 pass
 
             # If still alive, send SIGTERM
             os.killpg(pgid, signal.SIGTERM)
             try:
-                proc.wait(timeout=1)
+                proc.wait(timeout=1.5)
                 return
-            except subprocess.TimeoutExpired:
+            except (subprocess.TimeoutExpired, KeyboardInterrupt):
                 pass
 
             # Force kill if still resistant

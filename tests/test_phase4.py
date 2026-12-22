@@ -47,7 +47,7 @@ class TestCrawlModule(unittest.TestCase):
         # Rate limit flag should not be present when rate_limit is 0
         self.assertNotIn("-rl", cmd)
 
-    def test_build_command_realworld_profile(self):
+    def test_build_command_with_rate_limit_and_custom_headers(self):
         profile = ProfileConfig(
             general=GeneralConfig(
                 threads=10,
@@ -210,7 +210,7 @@ class TestCumulativeReportingPhase4(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             base_dir = Path(tmp_dir)
             ws = setup_target_workspace(base_dir, "http://target.htb")
-            reporter = ReportGenerator(ws, profile_name="htb")
+            reporter = ReportGenerator(ws)
 
             # 1. Save Phase 2: Fingerprint
             fp_item = FingerprintItem(

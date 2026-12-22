@@ -140,7 +140,7 @@ class TestPhase6FixesAndNmap(unittest.TestCase):
     def test_nmap_command_builder(self):
         """Test Nmap command generation with config parameters."""
         cfg = load_config(Path("config.yaml"))
-        profile = cfg.profiles["htb"]
+        profile = cfg
         nmap_mod = PortscanModule(profile)
 
         cmd = nmap_mod.build_command("10.129.71.113", Path("/tmp/nmap.xml"))
@@ -160,7 +160,7 @@ class TestPhase6FixesAndNmap(unittest.TestCase):
         """Test cumulative Markdown reporting includes Nmap open ports section."""
         with TemporaryDirectory() as tmp_dir:
             ws = setup_target_workspace(Path(tmp_dir), "10.129.71.113")
-            reporter = ReportGenerator(ws, profile_name="htb")
+            reporter = ReportGenerator(ws)
 
             # Mock NmapReport
             p_items = [

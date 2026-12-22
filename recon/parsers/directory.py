@@ -5,7 +5,9 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+from recon.parsers.jsonl_utils import iter_jsonl_records
 
 SENSITIVE_PATTERNS = [
     r"\.(?:bak|old|orig|backup|save|swp|tmp|temp)$",
@@ -35,6 +37,7 @@ def is_static_media(path_or_url: str) -> bool:
 
 class DirectoryItem(BaseModel):
     """Normalized representation of a discovered directory or file endpoint."""
+    model_config = ConfigDict(extra="ignore")
 
     url: str
     path: str
@@ -45,11 +48,13 @@ class DirectoryItem(BaseModel):
     redirect_location: Optional[str] = None
     category: str = "Other"
     is_sensitive: bool = False
+    source: str = "fuzz"
     raw: Dict[str, Any] = Field(default_factory=dict)
 
 
 class DirectoryReport(BaseModel):
     """Aggregated report of directory and file discovery results."""
+    model_config = ConfigDict(extra="ignore")
 
     target: str
     tool_used: str
@@ -128,59 +133,50 @@ def parse_feroxbuster_output(raw_file: Path, target: str) -> DirectoryReport:
     seen = set()
     summary: Dict[str, int] = {}
 
-    with open(raw_file, "r", encoding="utf-8", errors="ignore") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
+    for _, data in iter_jsonl_records(raw_file):
+        # Only process lines where type is "response"
+        if data.get("type") != "response":
+            continue
 
-            try:
-                data = json.loads(line)
-            except json.JSONDecodeError:
-                continue
+        # Filter out wildcard/soft-404 responses
+        if data.get("wildcard") is True:
+            continue
 
-            # Only process lines where type is "response"
-            if data.get("type") != "response":
-                continue
+        url = data.get("url") or ""
+        if not url:
+            continue
 
-            # Filter out wildcard/soft-404 responses
-            if data.get("wildcard") is True:
-                continue
+        status = int(data.get("status", 0))
+        content_length = int(data.get("content_length", 0))
+        path = data.get("path") or extract_path(url)
 
-            url = data.get("url") or ""
-            if not url:
-                continue
+        # Deduplication key: normalized path + status
+        norm_key = (path.rstrip("/") or "/", status)
+        if norm_key in seen:
+            continue
+        seen.add(norm_key)
 
-            status = int(data.get("status", 0))
-            content_length = int(data.get("content_length", 0))
-            path = data.get("path") or extract_path(url)
+        # Check redirect headers
+        headers = data.get("headers")
+        headers = headers if isinstance(headers, dict) else {}
+        redirect_loc = headers.get("location") or headers.get("Location")
 
-            # Deduplication key: normalized path + status
-            norm_key = (path.rstrip("/") or "/", status)
-            if norm_key in seen:
-                continue
-            seen.add(norm_key)
+        category, is_sensitive = classify_entry(path, status)
+        summary[category] = summary.get(category, 0) + 1
 
-            # Check redirect headers
-            headers = data.get("headers") or {}
-            redirect_loc = headers.get("location") or headers.get("Location")
-
-            category, is_sensitive = classify_entry(path, status)
-            summary[category] = summary.get(category, 0) + 1
-
-            item = DirectoryItem(
-                url=url,
-                path=path,
-                status_code=status,
-                content_length=content_length,
-                word_count=data.get("word_count"),
-                line_count=data.get("line_count"),
-                redirect_location=redirect_loc,
-                category=category,
-                is_sensitive=is_sensitive,
-                raw=data,
-            )
-            items.append(item)
+        item = DirectoryItem(
+            url=url,
+            path=path,
+            status_code=status,
+            content_length=content_length,
+            word_count=data.get("word_count"),
+            line_count=data.get("line_count"),
+            redirect_location=redirect_loc,
+            category=category,
+            is_sensitive=is_sensitive,
+            raw=data,
+        )
+        items.append(item)
 
     return DirectoryReport(
         target=target,
@@ -258,3 +254,59 @@ def parse_directory_output(raw_file: Path, target: str, tool: str) -> DirectoryR
     if tool.lower() == "ffuf":
         return parse_ffuf_dir_output(raw_file, target)
     return parse_feroxbuster_output(raw_file, target)
+
+
+def merge_discovered_paths_into_directory(
+    report: Optional[DirectoryReport],
+    candidates: List[Dict[str, Any]],
+    target: str,
+    source: str = "crawl",
+) -> tuple[DirectoryReport, int]:
+    """Merge newly discovered URLs/paths (e.g. from crawl or js_analysis) into a DirectoryReport.
+
+    Classifies each new path via classify_entry so sensitive files discovered during crawling
+    are highlighted alongside directory fuzzing results without duplicating existing entries.
+    """
+    if report is None:
+        report = DirectoryReport(target=target, tool_used=source)
+
+    existing_paths = {(i.path.rstrip("/") or "/") for i in report.items}
+    base_clean = target.rstrip("/")
+    added = 0
+
+    for entry in candidates:
+        raw_url = str(entry.get("url") or "").strip()
+        raw_path = str(entry.get("path") or "").strip()
+        if not raw_path and raw_url:
+            raw_path = extract_path(raw_url)
+        if not raw_path or "<" in raw_path or ">" in raw_path:
+            continue
+        if is_static_media(raw_path):
+            continue
+
+        norm_path = raw_path.split("?")[0].split("#")[0].rstrip("/") or "/"
+        if norm_path in existing_paths:
+            continue
+
+        status_code = int(entry.get("status_code") or 200)
+        category, is_sensitive = classify_entry(norm_path, status_code)
+        full_url = raw_url if raw_url.startswith(("http://", "https://")) else f"{base_clean}{norm_path}"
+
+        report.items.append(
+            DirectoryItem(
+                url=full_url,
+                path=norm_path,
+                status_code=status_code,
+                content_length=int(entry.get("content_length") or 0),
+                category=category,
+                is_sensitive=is_sensitive,
+                source=source,
+                raw={"synced_from": source},
+            )
+        )
+        existing_paths.add(norm_path)
+        report.status_summary[category] = report.status_summary.get(category, 0) + 1
+        added += 1
+
+    report.total_found = len(report.items)
+    return report, added

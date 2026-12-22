@@ -33,7 +33,6 @@ from recon.parsers.http_checks import (
     HTTPChecksReport,
     HTTPMethodCheck,
     InterestingPathCheck,
-    SecurityHeaderCheck,
 )
 from recon.parsers.js_analysis import JSEndpoint, JSSecret, JSAnalysisReport
 from recon.parsers.vuln import VulnItem, VulnReport
@@ -166,11 +165,6 @@ class TestHTTPChecksModule(unittest.TestCase):
         self.assertTrue(out_file.is_file())
         self.assertEqual(report.target, "http://test.htb")
 
-        # Security Headers
-        present_names = [h.name for h in report.present_headers]
-        self.assertIn("X-Content-Type-Options", present_names)
-        self.assertIn("X-Frame-Options", present_names)
-
         # Methods
         self.assertIn("PUT", report.methods.risky_methods)
         self.assertIn("DELETE", report.methods.risky_methods)
@@ -279,26 +273,6 @@ class TestReportGeneratorPhase9(unittest.TestCase):
     def test_report_includes_http_checks_and_js_analysis_and_vuln(self):
         http_checks = HTTPChecksReport(
             target="http://target.htb",
-            security_headers=[
-                SecurityHeaderCheck(
-                    name="X-Frame-Options",
-                    value="DENY",
-                    status="PRESENT",
-                    description="Frame protection",
-                ),
-                SecurityHeaderCheck(
-                    name="Strict-Transport-Security",
-                    value=None,
-                    status="MISSING",
-                    description="HSTS",
-                ),
-                SecurityHeaderCheck(
-                    name="X-XSS-Protection",
-                    value="0",
-                    status="WEAK",
-                    description="XSS Auditor disabled",
-                ),
-            ],
             methods=HTTPMethodCheck(
                 allowed_methods=["GET", "POST", "OPTIONS", "PUT"],
                 risky_methods=["PUT"],
@@ -372,7 +346,7 @@ class TestReportGeneratorPhase9(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             ws = setup_target_workspace(Path(tmp_dir), "http://target.htb")
-            generator = ReportGenerator(ws, profile_name="htb")
+            generator = ReportGenerator(ws)
             report_file = generator.generate(
                 http_checks_report=http_checks,
                 js_analysis_report=js_report,
@@ -381,10 +355,9 @@ class TestReportGeneratorPhase9(unittest.TestCase):
             )
             markdown = report_file.read_text(encoding="utf-8")
 
-        # Section 3: Quick HTTP & Configuration Checks
-        self.assertIn("## 3. Quick HTTP & Configuration Checks", markdown)
-        self.assertIn("X-Frame-Options", markdown)
-        self.assertIn("Strict-Transport-Security", markdown)
+        # Section 3: Quick HTTP Checks (no Security Headers audit)
+        self.assertIn("## 3. Quick HTTP Checks", markdown)
+        self.assertNotIn("Security Headers Audit", markdown)
         self.assertIn("PUT", markdown)
         self.assertIn("CORS Configuration", markdown)
         self.assertIn("/robots.txt", markdown)
@@ -399,7 +372,7 @@ class TestReportGeneratorPhase9(unittest.TestCase):
         self.assertIn("## 7. Vulnerability Assessment", markdown)
         self.assertIn("Active Findings (Nuclei)", markdown)
         self.assertIn("cve-2021-41773", markdown)
-        self.assertIn("Potential CVEs (Version-Based", markdown)
+        self.assertIn("Local Exploit-DB Matches (SearchSploit)", markdown)
         self.assertIn("CVE-2021-42013", markdown)
 
         # Section 8: Artifacts Checklist

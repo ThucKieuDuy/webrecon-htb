@@ -1,13 +1,17 @@
 """Parser for Nmap XML output (-oX) using xml.etree.ElementTree."""
 
+import logging
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+logger = logging.getLogger(__name__)
 
 
 class PortItem(BaseModel):
     """Normalized port information extracted from Nmap XML."""
+    model_config = ConfigDict(extra="ignore")
 
     port: int
     protocol: str = "tcp"
@@ -51,6 +55,7 @@ class PortItem(BaseModel):
 
 class NmapReport(BaseModel):
     """Normalized Nmap report model containing discovered open ports and services."""
+    model_config = ConfigDict(extra="ignore")
 
     target: str
     ip: Optional[str] = None
@@ -75,13 +80,32 @@ def parse_nmap_xml(xml_file: Path, target: str) -> NmapReport:
         NmapReport with parsed ports, services, and web URL candidates.
     """
     if not xml_file.is_file():
+        logger.warning("File XML Nmap không tồn tại: %s", xml_file)
         return NmapReport(target=target)
 
     try:
-        tree = ET.parse(xml_file)
-        root = tree.getroot()
-    except (ET.ParseError, OSError):
+        raw_xml = xml_file.read_text(encoding="utf-8", errors="ignore").strip()
+    except OSError as exc:
+        logger.warning("Không thể đọc file XML Nmap '%s': %s", xml_file, exc)
         return NmapReport(target=target)
+
+    if not raw_xml:
+        logger.warning("File XML Nmap rỗng: %s", xml_file)
+        return NmapReport(target=target)
+
+    root: Optional[ET.Element] = None
+    try:
+        root = ET.fromstring(raw_xml)
+    except ET.ParseError as exc:
+        logger.warning("Lỗi parse XML Nmap '%s' (%s); đang thử khôi phục thẻ chưa đóng.", xml_file, exc)
+        for suffix in ("</nmaprun>", "</host></nmaprun>", "</ports></host></nmaprun>"):
+            try:
+                root = ET.fromstring(raw_xml + suffix)
+                break
+            except ET.ParseError:
+                continue
+        if root is None:
+            return NmapReport(target=target)
 
     ports: List[PortItem] = []
     web_ports: List[int] = []

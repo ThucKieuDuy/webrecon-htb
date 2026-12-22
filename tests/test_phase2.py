@@ -18,7 +18,7 @@ class TestTargetSanitization(unittest.TestCase):
 
     def test_sanitize_target_various_schemes(self):
         self.assertEqual(sanitize_target("http://10.10.11.23:8080"), "10.10.11.23_8080")
-        self.assertEqual(sanitize_target("https://10.10.11.23:8080/app/v1/"), "10.10.11.23_8080_app_v1")
+        self.assertEqual(sanitize_target("https://10.10.11.23:8080/app/v1/"), "10.10.11.23_8080")
         self.assertEqual(sanitize_target("http://target.htb/"), "target.htb")
         self.assertEqual(sanitize_target("target.htb:443"), "target.htb_443")
         self.assertEqual(sanitize_target("https://sub.domain.com?param=1#frag"), "sub.domain.com")
@@ -27,7 +27,7 @@ class TestTargetSanitization(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             base_dir = Path(tmp_dir)
             ws = setup_target_workspace(base_dir, "http://10.10.11.23:8080/test")
-            self.assertEqual(ws.sanitized_name, "10.10.11.23_8080_test")
+            self.assertEqual(ws.sanitized_name, "10.10.11.23_8080")
             self.assertTrue(ws.raw_dir.is_dir())
             self.assertEqual(ws.report_file, ws.target_dir / "report.md")
 

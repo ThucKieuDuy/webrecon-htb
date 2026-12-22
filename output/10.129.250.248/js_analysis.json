@@ -1,7 +1,8 @@
 {
   "target": "http://10.129.250.248",
-  "total_files_analyzed": 4,
+  "total_files_analyzed": 3,
   "endpoints": [],
   "secrets": [],
+  "encoded_findings": [],
   "source_maps": []
 }

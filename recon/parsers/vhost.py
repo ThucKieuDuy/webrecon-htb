@@ -3,11 +3,12 @@
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class VhostItem(BaseModel):
     """Represents a discovered Virtual Host entry."""
+    model_config = ConfigDict(extra="ignore")
 
     vhost: str
     fuzz_keyword: str
@@ -21,6 +22,7 @@ class VhostItem(BaseModel):
 
 class VhostReport(BaseModel):
     """Aggregated VHost discovery report."""
+    model_config = ConfigDict(extra="ignore")
 
     target: str
     domain: str
@@ -48,6 +50,7 @@ def parse_vhost_output(
     target: str,
     domain: str,
     ip_or_host: str,
+    filter_empty_200: bool = True,
 ) -> VhostReport:
     """Parse ffuf output JSON file into a VhostReport.
 
@@ -56,6 +59,8 @@ def parse_vhost_output(
         target: Scanned target URL or IP.
         domain: Base domain used for Host header fuzzing (e.g. target.htb).
         ip_or_host: IP or base host for /etc/hosts generation.
+        filter_empty_200: Drop transient HTTP 200 responses with 0-byte body and no
+            redirect (common ffuf false positive when VPN/server drops body mid-stream).
 
     Returns:
         VhostReport containing all discovered vhost items.
@@ -121,12 +126,18 @@ def parse_vhost_output(
         seen_vhosts.add(vhost_full)
 
         redirect_loc = entry.get("redirectlocation") or None
+        status_code = int(entry.get("status", 0))
+        content_len = int(entry.get("length", 0))
+
+        # Drop transient 200 OK with empty 0-byte body (typical VPN/upstream drop false positive)
+        if filter_empty_200 and status_code == 200 and content_len == 0 and not redirect_loc:
+            continue
 
         item = VhostItem(
             vhost=vhost_full,
             fuzz_keyword=keyword,
-            status=int(entry.get("status", 0)),
-            content_length=int(entry.get("length", 0)),
+            status=status_code,
+            content_length=content_len,
             words=int(entry.get("words", 0)),
             lines=int(entry.get("lines", 0)),
             redirect_location=redirect_loc if redirect_loc else None,
