@@ -1,10 +1,11 @@
 # WebRecon (`webrecon` / `recon`)
 
 > **Phiên bản:** `1.1.0` | **Yêu cầu:** Python `>= 3.9`
-> **Video demo & trình bày:** [Kiểm thử xâm nhập - Lab reconweb (YouTube)](https://www.youtube.com/watch?v=K8L9noqXVec)
 Công cụ CLI tự động hóa toàn diện quy trình trinh sát web (Web Reconnaissance) và hỗ trợ đánh giá lỗ hổng, được thiết kế tối ưu **100% cho môi trường Hack The Box (HTB) & Private Labs**.
 
 ---
+
+[![Video demo & trình bày trên YouTube](https://img.shields.io/badge/YouTube-Video%20demo%20%26%20tr%C3%ACnh%20b%C3%A0y-red?logo=youtube)](https://www.youtube.com/watch?v=K8L9noqXVec)
 
 ## Mục lục
 
