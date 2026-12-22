@@ -5,7 +5,7 @@ Công cụ CLI tự động hóa toàn diện quy trình trinh sát web (Web Rec
 
 ---
 
-[![Video demo & trình bày trên YouTube](https://img.shields.io/badge/YouTube-Video%20demo%20%26%20tr%C3%ACnh%20b%C3%A0y-red?logo=youtube)](https://www.youtube.com/watch?v=K8L9noqXVec)
+[![Kiểm thử xâm nhập - Lab reconweb](https://img.youtube.com/vi/K8L9noqXVec/maxresdefault.jpg)](https://www.youtube.com/watch?v=K8L9noqXVec)
 
 ## Mục lục
 
